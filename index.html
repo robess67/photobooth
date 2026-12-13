@@ -418,12 +418,24 @@ $('timerBtn').onclick=async()=>{
   if(v===1)rows.forEach(([k])=>localStorage.setItem('pb_t_'+k,String(cur[k])));
   if(v===2)rows.forEach(([k])=>localStorage.removeItem('pb_t_'+k));
 };
+/* marge de sécurité (mm) : le SELPHY imprime un peu au-delà des pointillés */
+const marge=()=>{const v=parseInt(localStorage.getItem('pb_marge'),10);return isNaN(v)?4:Math.min(10,Math.max(0,v))};
+const safeScale=()=>1-2*marge()*(H/148)/H;
 $('pmBtn').onclick=async()=>{const m=printMode();
-  const v=await ask(`<p><b>Mode d'impression</b></p>
+  const vP=ask(`<p><b>Mode d'impression</b></p>
    <p style="margin-top:8px"><b>Photo (recommandé)</b> : la photo est envoyée seule, sans marges ni texte. Il faut toucher «&nbsp;Imprimer&nbsp;» dans la feuille de partage.</p>
    <p style="margin-top:8px"><b>Page</b> : fenêtre d'impression directe, mais Safari peut ajouter des marges et l'adresse du site.</p>
-   <p class="hint" style="margin-top:8px">Actuel : ${m==='photo'?'Photo':'Page'}</p>`,[['Fermer',0,1],['Page','page',m!=='page'],['Photo','photo',m!=='photo']]);
+   <p class="hint" style="margin-top:8px">Actuel : ${m==='photo'?'Photo':'Page'}</p>
+   <p style="margin-top:16px"><b>Marge de sécurité du décor et du texte</b></p>
+   <div style="display:flex;align-items:center;justify-content:center;gap:14px;margin-top:8px">
+     <button class="ghost" id="mgM" style="width:52px;height:52px;min-height:0;padding:0;border-radius:50%;font-size:28px">−</button>
+     <b id="mgV" style="font-size:30px;color:var(--gold2);width:110px;text-align:center"></b>
+     <button class="ghost" id="mgP" style="width:52px;height:52px;min-height:0;padding:0;border-radius:50%;font-size:28px">+</button></div>
+   <p class="hint" style="margin-top:6px">Augmentez si les cœurs ou le texte dépassent sous les pointillés.</p>`,[['Fermer',0,1],['Page','page',m!=='page'],['Photo','photo',m!=='photo']]);
+  margeUI();const v=await vP;
   if(v)localStorage.setItem('pb_printmode',v)};
+function margeUI(){const set=d=>{localStorage.setItem('pb_marge',String(Math.min(10,Math.max(0,marge()+d))));document.getElementById('mgV').textContent=marge()+' mm'};
+  set(0);document.getElementById('mgM').onclick=()=>set(-1);document.getElementById('mgP').onclick=()=>set(1)}
 
 /* ---------- Polices ---------- */
 const FONTS={
@@ -588,6 +600,8 @@ function draw(text,useBw=bw,decoKey=deco){
     grd.addColorStop(0,'rgba(0,0,0,0)');grd.addColorStop(1,'rgba(0,0,0,.7)');
     g.fillStyle=grd;g.fillRect(0,H-band-120,W,band+120);
   }
+  // zone de sécurité : décor + texte resserrés vers le centre pour ne pas finir dans la partie découpée
+  const sz=safeScale();g.save();g.translate(W/2,H/2);g.scale(sz,sz);g.translate(-W/2,-H/2);
   g.save();D.draw(g);g.restore();
   if(lines.length){
     g.fillStyle='#fff';g.textAlign='center';g.textBaseline='alphabetic';
@@ -601,6 +615,7 @@ function draw(text,useBw=bw,decoKey=deco){
       g.fillText(text.trim(),W/2,y,tw);
     }
   }
+  g.restore();
   return c;
 }
 /* aperçu en direct pendant la saisie */
