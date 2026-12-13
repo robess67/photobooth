@@ -74,15 +74,15 @@ dialog img{max-height:60vh;max-width:100%;border-radius:10px;display:block;margi
 <section class="screen on" id="home">
   <style>
   #home{gap:6px;padding-top:max(10px,env(safe-area-inset-top));padding-bottom:max(6px,env(safe-area-inset-bottom))}
-  #home .frame{height:min(calc(100dvh - 124px - env(safe-area-inset-top) - env(safe-area-inset-bottom)),135vw)}
+  #home .frame{height:var(--fh,calc(100dvh - 124px));flex:none}
   #shoot{width:70px;height:70px;border-width:4px}
   #shoot::after{width:50px;height:50px}
   #home .cap{font-size:20px;margin-top:-4px;line-height:1.1}
   /* colonnes latérales : diaporama à gauche, accueil à droite */
-  .side{position:absolute;top:50%;transform:translate(-50%,-50%);width:calc((100vw - (100dvh - 124px)*2/3)/2 - 60px);max-width:340px;display:flex;flex-direction:column;align-items:center;gap:16px;text-align:center}
-  #recent{left:calc((100vw - (100dvh - 124px)*2/3)/4);display:none}
+  .side{position:absolute;top:50%;transform:translate(-50%,-50%);width:calc((100vw - var(--fw,440px))/2 - 60px);max-width:340px;display:flex;flex-direction:column;align-items:center;gap:16px;text-align:center}
+  #recent{left:calc((100vw - var(--fw,440px))/4);display:none}
   #recent.on{display:flex}
-  #welcome{left:calc(100vw - (100vw - (100dvh - 124px)*2/3)/4)}
+  #welcome{left:calc(100vw - (100vw - var(--fw,440px))/4)}
   .side .rt{font-family:'Dancing Script',cursive;font-weight:700;font-size:26px;color:var(--gold2)}
   #slide{position:relative;width:min(100%,270px);aspect-ratio:2/3;transform:rotate(-2.5deg);border-radius:12px;border:4px solid #f6f1e7;box-shadow:0 14px 40px #000b;overflow:hidden;background:#222}
   #slide img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;will-change:opacity}
@@ -94,7 +94,7 @@ dialog img{max-height:60vh;max-width:100%;border-radius:10px;display:block;margi
   .steps b{flex:none;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:linear-gradient(180deg,var(--gold2),var(--gold));color:#1a1408;font-size:17px}
   @media (max-width:900px),(orientation:portrait){.side{display:none!important}}
   </style>
-  <aside id="recent" class="side" aria-label="Diaporama de la soirée"><p class="rt">Souvenirs de la soirée</p><div id="slide"><img alt=""><img alt=""></div></aside>
+  <aside id="recent" class="side" aria-label="Diaporama de la soirée"><p class="rt">Souvenirs gravés</p><div id="slide"><img alt=""><img alt=""></div><p class="rt" style="font-size:24px;margin-top:4px">Merci à vous</p></aside>
   <aside id="welcome" class="side" aria-label="Accueil">
     <canvas id="wOrn" width="540" height="360"></canvas>
     <h2 id="wTitle">Bienvenue</h2><p id="wSub"></p>
@@ -694,6 +694,16 @@ $('titleBtn').onclick=async()=>{
     <input type="text" id="sIn" maxlength="50" placeholder="Sous-titre, ex. : 12 juin 2027" value="${esc(localStorage.getItem('pb_sub')||'')}" style="margin-top:10px;font-size:18px">`,[['Annuler',false,1],['Enregistrer',true]]);
   if(ok){localStorage.setItem('pb_title',document.getElementById('tIn').value.trim());localStorage.setItem('pb_sub',document.getElementById('sIn').value.trim());renderWelcome()}
 };
+/* mise en page de l'accueil calculée sur la vraie hauteur de l'écran (plus fiable que 100dvh sur iPad) */
+function layoutHome(){
+  const h=$('home'),cs=getComputedStyle(h),pad=parseFloat(cs.paddingTop)+parseFloat(cs.paddingBottom),gap=parseFloat(cs.rowGap)||6;
+  const below=$('shoot').offsetHeight+document.querySelector('#home .cap').offsetHeight+gap*2+2;
+  let fh=window.innerHeight-pad-below;fh=Math.min(fh,window.innerWidth*1.35);
+  document.documentElement.style.setProperty('--fh',Math.floor(fh)+'px');
+  document.documentElement.style.setProperty('--fw',Math.floor(fh*2/3)+'px');
+}
+addEventListener('resize',layoutHome);addEventListener('orientationchange',()=>setTimeout(layoutHome,300));
+layoutHome();setTimeout(layoutHome,500);
 loadRecent();
 fontsReady.then(renderWelcome);
 startCam();
