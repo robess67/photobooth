@@ -101,7 +101,7 @@ dialog img{max-height:60vh;max-width:100%;border-radius:10px;display:block;margi
     <ol class="steps">
       <li><b>1</b><span>Touchez le bouton doré et souriez&nbsp;: 3,&nbsp;2,&nbsp;1…&nbsp;clic&nbsp;!</span></li>
       <li><b>2</b><span>Choisissez couleur ou noir &amp; blanc, un petit mot et une décoration.</span></li>
-      <li><b>3</b><span>Imprimez votre souvenir, ou gardez-le simplement&nbsp;: il est sauvegardé.</span></li>
+      <li><b>3</b><span>Imprimez votre souvenir et emportez-le avec vous pour vous remémorer ce moment.</span></li>
     </ol>
   </aside>
   <div class="frame"><video id="video" autoplay playsinline muted></video><div id="count"></div></div>
@@ -177,7 +177,6 @@ dialog img{max-height:60vh;max-width:100%;border-radius:10px;display:block;margi
     <button class="ghost" id="noPrint">Non merci</button>
     <button id="doPrint">Imprimer</button>
   </div>
-  <p class="hint">La photo est gardée dans tous les cas.</p>
 </section>
 
 <!-- Merci -->
@@ -543,7 +542,7 @@ $('doPrint').onclick=async()=>{
   if(rec&&rec.id){rec.printed=true;rec.copies=(rec.copies||0)+n;updPhoto(rec).catch(()=>{})}
   thanks(n>1?`Impression de ${n} exemplaires… merci !`:'Impression en cours… merci !');
 };
-$('noPrint').onclick=()=>thanks('Photo gardée, merci !');
+$('noPrint').onclick=()=>thanks('C’est trop tard, de toute façon elle est sauvegardée !');
 
 /* ---------- Dialogue maison ---------- */
 function ask(html,btns){
