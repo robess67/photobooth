@@ -84,13 +84,29 @@ dialog img{max-height:60vh;max-width:100%;border-radius:10px;display:block;margi
   @media (max-width:900px),(orientation:portrait){#recent{display:none!important}}
   </style>
   <aside id="recent" aria-label="Dernières photos"><p class="rt">Dernières photos</p><div id="recentList" style="display:flex;flex-direction:column;gap:16px"></div></aside>
-  <div class="frame"><video id="video" autoplay playsinline muted></video><div id="count"></div></div>
+  <div class="frame"><video id="video" autoplay playsinline muted></video><canvas id="ovl" width="600" height="900" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none"></canvas><div id="count"></div></div>
   <button id="shoot" aria-label="Prendre la photo"></button>
   <p class="cap">Touchez pour la photo</p>
   <p id="err" class="hint"></p>
 </section>
 
 <!-- Texte -->
+<section class="screen" id="choiceScr">
+  <style>
+  #choiceScr .pair{display:flex;gap:4vw;justify-content:center}
+  #choiceScr .opt{display:flex;flex-direction:column;align-items:center;gap:12px;background:none;border:0;box-shadow:none;padding:0;min-height:0;color:var(--ink)}
+  #choiceScr .opt .frame{height:min(calc(100dvh - 260px),60vw);transition:transform .15s,box-shadow .15s}
+  #choiceScr .opt:active .frame{transform:scale(.97);box-shadow:0 0 0 4px var(--gold2),0 20px 60px #0009}
+  #choiceScr .opt span{font-family:'Dancing Script',cursive;font-weight:700;font-size:30px;color:var(--gold2)}
+  </style>
+  <h1>Couleur ou noir &amp; blanc ?</h1>
+  <div class="pair">
+    <button class="opt" id="pickC"><div class="frame"><img id="chC" alt="Version couleur"></div><span>Couleur</span></button>
+    <button class="opt" id="pickB"><div class="frame"><img id="chB" alt="Version noir et blanc"></div><span>Noir &amp; blanc</span></button>
+  </div>
+  <button class="ghost" id="retake2">↺ Recommencer</button>
+</section>
+
 <section class="screen" id="textScr">
   <div class="frame"><img id="prev" alt="Aperçu"></div>
   <h1>Ajouter un petit mot ?</h1>
@@ -125,6 +141,7 @@ dialog img{max-height:60vh;max-width:100%;border-radius:10px;display:block;margi
     <button class="ghost" id="flip">Changer de caméra</button>
     <button class="ghost" id="eventBtn">Texte de l'événement</button>
     <button class="ghost" id="fontBtn">Police</button>
+    <button class="ghost" id="frameBtn">Cadre</button>
     <button class="ghost" id="wipe">Tout effacer</button>
   </div>
   <p class="hint" id="count2"></p>
@@ -186,15 +203,28 @@ $('shoot').onclick=async()=>{
   const c=document.createElement('canvas');c.width=W;c.height=H;const g=c.getContext('2d');
   if(facing==='user'){g.translate(W,0);g.scale(-1,1)} // même sens que l'aperçu (effet miroir)
   g.drawImage(v,(vw-sw)/2,(vh-sh)/2,sw,sh,0,0,W,H);
-  shot=c;
   requestAnimationFrame(()=>$('flash').classList.remove('go'));
+  shot=c;
+  bwShot=toBW(shot);
   await fontsReady;
-  $('prev').src=draw('').toDataURL('image/jpeg',.8);
-  $('txt').value='';
-  show('textScr');
+  $('chC').src=draw('',false).toDataURL('image/jpeg',.8);
+  $('chB').src=draw('',true).toDataURL('image/jpeg',.8);
+  show('choiceScr');
   $('shoot').style.visibility='';document.querySelector('.cap').style.visibility='';busy=false;
 };
 $('retake').onclick=()=>show('home');
+$('retake2').onclick=()=>show('home');
+/* noir et blanc : luminance + léger contraste (calculé une fois par photo) */
+let bwShot=null,bw=false;
+function toBW(src){
+  const c=document.createElement('canvas');c.width=W;c.height=H;const g=c.getContext('2d');
+  g.drawImage(src,0,0);const im=g.getImageData(0,0,W,H),d=im.data;
+  for(let i=0;i<d.length;i+=4){let y=.299*d[i]+.587*d[i+1]+.114*d[i+2];y=(y-128)*1.12+128;y=y<0?0:y>255?255:y;d[i]=d[i+1]=d[i+2]=y}
+  g.putImageData(im,0,0);return c;
+}
+function pick(v){bw=v;$('txt').value='';$('prev').src=draw('').toDataURL('image/jpeg',.8);show('textScr')}
+$('pickC').onclick=()=>pick(false);
+$('pickB').onclick=()=>pick(true);
 
 /* ---------- Polices ---------- */
 const FONTS={
@@ -209,26 +239,29 @@ function applyInputFont(){const f=curFont();$('txt').style.fontFamily=f.fam;$('t
 applyInputFont();
 
 /* ---------- Composition avec texte ---------- */
-function compose(text){return new Promise(r=>draw(text).toBlob(b=>r(b),'image/jpeg',.92))}
-function draw(text){
+function compose(text,useBw=bw){return new Promise(r=>draw(text,useBw).toBlob(b=>r(b),'image/jpeg',.92))}
+function draw(text,useBw=bw){
   const F=curFont(),fnt=(sz,w)=>`${w||F.w} ${Math.round(sz*F.k)}px ${F.fam}`;
   const c=document.createElement('canvas');c.width=W;c.height=H;const g=c.getContext('2d');
-  g.drawImage(shot,0,0);
+  g.drawImage(useBw?bwShot:shot,0,0);
+  const tw=useFrame()?W-560:W-100;
   const ev=(localStorage.getItem('pb_event')||'').trim();
   const lines=[text.trim(),ev].filter(Boolean);
+  if(!lines.length&&useFrame())g.drawImage(getFrame(),0,0);
   if(lines.length){
     const band=text.trim()&&ev?330:230;
     const grd=g.createLinearGradient(0,H-band-120,0,H);
     grd.addColorStop(0,'rgba(0,0,0,0)');grd.addColorStop(1,'rgba(0,0,0,.75)');
     g.fillStyle=grd;g.fillRect(0,H-band-120,W,band+120);
+    if(useFrame())g.drawImage(getFrame(),0,0);
     g.fillStyle='#fff';g.textAlign='center';g.textBaseline='alphabetic';
     g.shadowColor='rgba(0,0,0,.6)';g.shadowBlur=12;
     let y=H-70;
-    if(ev){g.font=fnt(56);g.fillText(ev,W/2,y,W-120);y-=100}
+    if(ev){g.font=fnt(56);g.fillText(ev,W/2,y,tw);y-=100}
     if(text.trim()){
       let size=110;g.font=fnt(size);
-      while(g.measureText(text.trim()).width>W-100&&size>50){size-=4;g.font=fnt(size)}
-      g.fillText(text.trim(),W/2,y,W-100);
+      while(g.measureText(text.trim()).width>tw&&size>50){size-=4;g.font=fnt(size)}
+      g.fillText(text.trim(),W/2,y,tw);
     }
   }
   return c;
@@ -237,8 +270,12 @@ function draw(text){
 let pv;
 $('txt').addEventListener('input',()=>{clearTimeout(pv);pv=setTimeout(()=>{if(shot)$('prev').src=draw($('txt').value).toDataURL('image/jpeg',.7)},150)});
 async function finish(text){
-  lastBlob=await compose(text);
-  const rec={date:Date.now(),text:text.trim(),printed:false,blob:lastBlob};
+  // les deux versions sont sauvegardées ; celle choisie est marquée
+  const other=await compose(text,!bw);
+  lastBlob=await compose(text,bw);
+  const t=Date.now();
+  try{await savePhoto({date:t,text:text.trim(),printed:false,bw:!bw,chosen:false,blob:other})}catch(e){console.log(e)}
+  const rec={date:t+1,text:text.trim(),printed:false,bw:bw,chosen:true,blob:lastBlob};
   try{rec.id=await savePhoto(rec)}catch(e){console.log(e)}
   loadRecent();
   lastBlob.rec=rec;
@@ -290,7 +327,7 @@ async function openGal(){
   $('count2').textContent=`${list.length} photo${list.length>1?'s':''} · ${np} imprimée${np>1?'s':''}`;
   $('grid').innerHTML=list.map(p=>{const u=URL.createObjectURL(p.blob);urls.push(u);
     const d=new Date(p.date);
-    return `<figure data-id="${p.id}"><img src="${u}" alt="">${p.printed?'<span class="p">imprimée</span>':''}<figcaption>${d.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})}${p.text?' · '+esc(p.text):''}</figcaption></figure>`}).join('');
+    return `<figure data-id="${p.id}"><img src="${u}" alt="">${p.printed?'<span class="p">imprimée</span>':''}<figcaption>${d.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})}${p.bw?' · N&amp;B':''}${p.text?' · '+esc(p.text):''}</figcaption></figure>`}).join('');
   $('grid').querySelectorAll('figure').forEach(f=>f.onclick=async()=>{
     const p=list.find(x=>x.id==f.dataset.id);
     const v=await ask(`<img src="${f.querySelector('img').src}" alt="">`,[['Fermer',0,1],['Partager / Enregistrer',2,1],['Réimprimer',1]]);
@@ -335,11 +372,71 @@ $('fontBtn').onclick=async()=>{
 };
 
 /* ---------- Démarrage ---------- */
+/* ================= Décor : cadre fleuri =================
+   Dessinés par le code (aucune image externe), toujours identiques grâce à un hasard « graine ». */
+const useFrame=()=>localStorage.getItem('pb_frame')!=='0';
+function rng(seed){return()=>{seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+let frC=null;
+function leaf(g,x,y,len,ang,r){
+  g.save();g.translate(x,y);g.rotate(ang);const wd=len*(.32+r()*.12);
+  const gr=g.createLinearGradient(0,-wd,0,wd);const d=r();
+  gr.addColorStop(0,d<.5?'#3f5f38':'#52704a');gr.addColorStop(1,d<.5?'#22381f':'#2f4a2a');
+  g.fillStyle=gr;g.beginPath();g.moveTo(0,0);g.quadraticCurveTo(len*.45,-wd,len,0);g.quadraticCurveTo(len*.45,wd,0,0);g.fill();
+  g.strokeStyle='rgba(200,220,180,.35)';g.lineWidth=1.2;g.beginPath();g.moveTo(len*.05,0);g.lineTo(len*.9,0);g.stroke();g.restore();
+}
+function rose(g,x,y,R,r){
+  g.save();g.translate(x,y);g.rotate(r()*6.3);
+  g.shadowColor='rgba(40,30,20,.35)';g.shadowBlur=R*.5;g.shadowOffsetY=R*.15;
+  let gr=g.createRadialGradient(-R*.2,-R*.2,R*.1,0,0,R);gr.addColorStop(0,'#fffdf8');gr.addColorStop(1,'#e8e0d0');
+  g.fillStyle=gr;g.beginPath();g.arc(0,0,R,0,7);g.fill();g.shadowColor='transparent';
+  for(let k=0;k<3;k++){const rr=R*(.85-k*.25);for(let j=0;j<5;j++){const a=j*1.26+k*.6;
+    g.strokeStyle=`rgba(160,145,120,${.35+k*.12})`;g.lineWidth=R*.05;g.beginPath();g.arc(Math.cos(a)*rr*.25,Math.sin(a)*rr*.25,rr*.75,a+.3,a+2.2);g.stroke()}}
+  g.strokeStyle='rgba(140,120,95,.6)';g.lineWidth=R*.06;g.beginPath();
+  for(let t=0;t<12;t+=.3){const rr=R*.04*t;g.lineTo(Math.cos(t)*rr,Math.sin(t)*rr)}g.stroke();g.restore();
+}
+function babyBreath(g,x,y,n,r){for(let i=0;i<n;i++){const a=r()*6.3,d=r()*40;g.fillStyle=`rgba(255,255,255,${.7+r()*.3})`;g.beginPath();g.arc(x+Math.cos(a)*d,y+Math.sin(a)*d,2+r()*3,0,7);g.fill()}}
+function vine(g,x,y,len,r){
+  let cx=x,cy=y,ang=Math.PI/2;
+  g.strokeStyle='#3b4f2e';g.lineWidth=2.5;
+  for(let s=0;s<len;s+=22){
+    const nx=cx+Math.cos(ang)*22,ny=cy+Math.sin(ang)*22;g.beginPath();g.moveTo(cx,cy);g.lineTo(nx,ny);g.stroke();
+    ang=Math.PI/2+Math.sin(s*.02+x)*.25;cx=nx;cy=ny;
+    const side=(s/22)%2?1:-1;leaf(g,cx,cy,20+r()*18,ang+side*(.9+r()*.5),r);
+  }
+  leaf(g,cx,cy,22,ang,r);
+}
+function getFrame(){
+  if(frC)return frC;const r=rng(42);
+  const c=document.createElement('canvas');c.width=W;c.height=H;const g=c.getContext('2d');
+  // fil doré fin à l'intérieur
+  g.strokeStyle='rgba(243,223,168,.85)';g.lineWidth=3;g.strokeRect(34,34,W-68,H-68);
+  // lianes qui tombent : longues sur les côtés, courtes au centre (le visage reste dégagé)
+  for(let i=0;i<26;i++){const x=20+r()*(W-40),edge=Math.min(x,W-x)/(W/2);
+    const len=edge<.25?500+r()*700:edge<.5?200+r()*250:60+r()*120;vine(g,x,40+r()*40,len,r)}
+  // guirlande dense en haut
+  for(let x=-20;x<W+20;x+=14){const y=60+Math.sin(x*.012)*14+r()*26;for(let k=0;k<2;k++)leaf(g,x,y,30+r()*26,r()*6.3,r)}
+  for(let x=30;x<W;x+=85+r()*60){const y=64+r()*34;rose(g,x,y,40+r()*18,r);if(r()<.5)babyBreath(g,x+40,y+10,12,r)}
+  // bouquets dans les coins bas
+  for(const [bx,dir] of [[0,1],[W,-1]]){
+    for(let i=0;i<45;i++)leaf(g,bx+dir*r()*230,H-40-r()*190,30+r()*32,dir>0?-r()*1.6:Math.PI+r()*1.6,r);
+    for(let i=0;i<5;i++)rose(g,bx+dir*(45+r()*150),H-60-r()*130,34+r()*18,r);
+    babyBreath(g,bx+dir*130,H-170,34,r);
+  }
+  // quelques roses le long des côtés
+  return frC=c;
+}
+function drawOverlay(){const o=$('ovl'),g=o.getContext('2d');g.clearRect(0,0,o.width,o.height);if(useFrame())g.drawImage(getFrame(),0,0,o.width,o.height)}
+
+$('frameBtn').onclick=async()=>{const on=useFrame();
+  const c=document.createElement('canvas');c.width=W/3;c.height=H/3;const g=c.getContext('2d');g.fillStyle='#777';g.fillRect(0,0,c.width,c.height);g.drawImage(getFrame(),0,0,c.width,c.height);
+  const v=await ask(`<p><b>Cadre fleuri</b> : ${on?'activé':'désactivé'}</p><img src="${c.toDataURL()}" style="max-height:40vh;margin-top:12px" alt="">`,[['Fermer',0,1],[on?'Désactiver':'Activer',1]]);
+  if(v){localStorage.setItem('pb_frame',on?'0':'1');drawOverlay()}};
+
 /* deux dernières photos à gauche de l'écran d'accueil */
 let recentUrls=[];
 async function loadRecent(){
   let list=[];try{list=await allPhotos()}catch(e){}
-  list.sort((a,b)=>b.date-a.date);
+  list=list.filter(p=>p.chosen!==false);list.sort((a,b)=>b.date-a.date);
   recentUrls.forEach(u=>URL.revokeObjectURL(u));
   recentUrls=list.slice(0,2).map(p=>URL.createObjectURL(p.blob));
   $('recentList').innerHTML=recentUrls.map(u=>`<img src="${u}" alt="">`).join('');
@@ -347,6 +444,7 @@ async function loadRecent(){
 }
 loadRecent();
 startCam();
+setTimeout(drawOverlay,300);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&(!stream||!stream.active))startCam()});
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 }
