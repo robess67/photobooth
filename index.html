@@ -60,9 +60,10 @@ dialog img{max-height:60vh;max-width:100%;border-radius:10px;display:block;margi
   @page{size:100mm 148mm;margin:0}
   html,body{background:#fff;height:auto;overflow:visible}
   body>*:not(#printArea){display:none!important}
-  #printArea{display:block;width:100mm;height:148mm;margin:0;overflow:hidden}
-  #printArea img{width:100mm;height:148mm;object-fit:cover;display:block;break-after:page;page-break-after:always}
-  #printArea img:last-child{break-after:auto;page-break-after:auto}
+  #printArea{display:block;margin:0}
+  #printArea .pg{width:100mm;height:148mm;overflow:hidden;break-after:page;page-break-after:always;break-inside:avoid}
+  #printArea .pg:last-child{break-after:auto;page-break-after:auto}
+  #printArea img{width:100mm;height:148mm;object-fit:cover;display:block}
 }
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
@@ -463,7 +464,7 @@ $('txt').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();$
 function printBlob(blob,n=1){
   return new Promise(res=>{
     const u=URL.createObjectURL(blob);
-    $('printArea').innerHTML=Array.from({length:n},()=>`<img src="${u}" alt="">`).join('');
+    $('printArea').innerHTML=Array.from({length:n},()=>`<div class="pg"><img src="${u}" alt=""></div>`).join('');
     const imgs=[...$('printArea').querySelectorAll('img')];let left=imgs.length;
     imgs.forEach(im=>{const done=()=>{if(--left===0)setTimeout(()=>{window.print();res()},150)};im.complete?done():im.onload=done});
   });
