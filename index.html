@@ -247,7 +247,7 @@ const allPhotos=()=>tx('readonly',s=>s.getAll());
 const clearPhotos=()=>tx('readwrite',s=>s.clear());
 
 /* ---------- Écrans ---------- */
-function show(id){document.querySelectorAll('.screen').forEach(s=>s.classList.toggle('on',s.id===id))}
+function show(id){document.querySelectorAll('.screen').forEach(s=>s.classList.toggle('on',s.id===id));if(id==='home'&&window.layoutHome)requestAnimationFrame(layoutHome)}
 
 /* ---------- Caméra ---------- */
 async function startCam(){
@@ -704,11 +704,12 @@ $('titleBtn').onclick=async()=>{
   if(ok){localStorage.setItem('pb_title',document.getElementById('tIn').value.trim());localStorage.setItem('pb_sub',document.getElementById('sIn').value.trim());renderWelcome()}
 };
 /* mise en page de l'accueil calculée sur la vraie hauteur de l'écran (plus fiable que 100dvh sur iPad) */
-function layoutHome(){
+window.layoutHome=layoutHome;function layoutHome(){
   const h=$('home'),cs=getComputedStyle(h),pad=parseFloat(cs.paddingTop)+parseFloat(cs.paddingBottom),gap=parseFloat(cs.rowGap)||6;
   // hauteur fixe réservée à l'appareil photo doré (78 px) + marges
   const below=78+gap*2+10;
-  const vh=Math.min(window.innerHeight,(window.visualViewport&&visualViewport.height)||1e9,document.documentElement.clientHeight||1e9);
+  // hauteur réelle de l'écran d'accueil (position fixe plein écran) : plus fiable que innerHeight sur iPad
+  const vh=h.clientHeight;if(!vh)return;
   let fh=vh-pad-below;fh=Math.min(fh,window.innerWidth*1.35);
   document.documentElement.style.setProperty('--fh',Math.floor(fh)+'px');
   document.documentElement.style.setProperty('--fw',Math.floor(fh*2/3)+'px');
