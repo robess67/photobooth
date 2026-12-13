@@ -42,7 +42,7 @@ input[type=text]{font:inherit;font-size:24px;width:min(560px,90vw);padding:16px 
 #gal{justify-content:flex-start;overflow:auto}
 #grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:12px;width:100%;max-width:1100px}
 #grid figure{position:relative}
-#grid img{width:100%;aspect-ratio:2/3;object-fit:cover;border-radius:10px;display:block}
+#grid img{width:100%;aspect-ratio:2/3;object-fit:contain;background:#111;border-radius:10px;display:block}
 #grid figcaption{font-size:13px;opacity:.7;margin-top:4px}
 #grid .p{position:absolute;top:6px;left:6px;background:var(--acc);font-size:12px;padding:2px 8px;border-radius:99px}
 .bar{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;width:100%;max-width:1100px}
@@ -52,6 +52,14 @@ dialog::backdrop{background:#000b}
 dialog .row{margin-top:20px}
 dialog img{max-height:60vh;max-width:100%;border-radius:10px;display:block;margin:auto}
 #printArea{display:none}
+/* photo de groupe : tout passe en paysage */
+body.land .frame{aspect-ratio:148/100}
+body.land .side{display:none!important}
+body.land #home .frame{height:min(var(--fh,70vh),calc((100vw - 48px)*100/148))}
+body.land #choiceScr .opt .frame{height:min(calc(100dvh - 260px),30vw)}
+body.land #textScr .frame{height:min(calc(100dvh - 48px),33vw)}
+body.land #askScr .frame{height:min(58vh,calc(62vw*100/148))}
+body.land #decos img{aspect-ratio:3/2}
 @media print{
   @page{size:100mm 148mm;margin:0}
   html,body{background:#fff;height:auto;overflow:visible}
@@ -84,7 +92,7 @@ dialog img{max-height:60vh;max-width:100%;border-radius:10px;display:block;margi
   #recent{left:calc((100vw - var(--fw,440px))/4);display:none}
   #recent.on{display:flex}
   #welcome{left:calc(100vw - (100vw - var(--fw,440px))/4)}
-  #grimBtn{margin-top:0;padding:14px 30px;min-height:52px;font-size:18px}
+  #grimBtn,#groupBtn{margin-top:0;padding:14px 18px;min-height:52px;font-size:17px}
   #grimArrow{margin:2px 0 -8px;filter:drop-shadow(0 0 8px #d8b56a88);animation:hop 1.6s ease-in-out infinite}
   @keyframes hop{50%{transform:translateY(6px)}}
   /* cadre de taille fixe : la page ne bouge pas, quelle que soit la photo */
@@ -93,7 +101,7 @@ dialog img{max-height:60vh;max-width:100%;border-radius:10px;display:block;margi
   #grimFace{width:80%;height:auto;filter:drop-shadow(0 0 12px #d8b56a66)}
   .side .rt{font-family:'Dancing Script',cursive;font-weight:700;font-size:26px;color:var(--gold2)}
   #slide{position:relative;width:min(100%,270px);aspect-ratio:100/148;transform:rotate(-2.5deg);border-radius:12px;border:4px solid #f6f1e7;box-shadow:0 14px 40px #000b;overflow:hidden;background:#222}
-  #slide img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;will-change:opacity}
+  #slide img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;opacity:0;will-change:opacity}
   #wTitle{font-family:'Dancing Script',cursive;font-weight:700;font-size:clamp(34px,4.2vw,54px);line-height:1.05;color:var(--gold2);text-wrap:balance}
   #wSub{font-size:16px;opacity:.75;margin-top:-8px}
   #wOrn{width:min(100%,220px);height:auto}
@@ -111,10 +119,10 @@ dialog img{max-height:60vh;max-width:100%;border-radius:10px;display:block;margi
       <li><b>1</b><span>Touchez l’appareil photo doré et souriez&nbsp;: 3,&nbsp;2,&nbsp;1…&nbsp;clic&nbsp;!</span></li>
       <li><b>2</b><span>Choisissez couleur ou noir &amp; blanc, un petit mot et une décoration.</span></li>
       <li><b>3</b><span>Imprimez votre souvenir et emportez-le avec vous pour vous remémorer ce moment.</span></li>
-      <li><b>4</b><span>Envie de rire&nbsp;? Pour une grimace à imiter, touchez «&nbsp;Photo grimace&nbsp;» juste en dessous.</span></li>
+      <li><b>4</b><span>Envie de rire&nbsp;? Touchez «&nbsp;Photo grimace&nbsp;». Vous êtes nombreux&nbsp;? «&nbsp;Photo de groupe&nbsp;» la prend en largeur.</span></li>
     </ol>
     <svg id="grimArrow" viewBox="0 0 40 34" width="34" height="29" aria-hidden="true"><path d="M20 3 V27 M8 17 L20 29 L32 17" fill="none" stroke="#f3dfa8" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>
-    <button id="grimBtn">Photo grimace</button>
+    <div class="row" style="gap:10px"><button id="grimBtn">Photo grimace</button><button id="groupBtn">Photo de groupe</button></div>
     </div>
     <div id="grimView" style="display:none;flex-direction:column;align-items:center;gap:10px">
       <p class="rt" style="font-size:22px">Imitez cette grimace&nbsp;!</p>
@@ -253,7 +261,8 @@ dialog img{max-height:60vh;max-width:100%;border-radius:10px;display:block;margi
 <script>
 {
 const $=id=>document.getElementById(id);
-const W=1216,H=1800; // exactement le format carte postale SELPHY 100 × 148 mm (évite les bandes blanches)
+let W=1216,H=1800,land=false; // exactement le format carte postale SELPHY 100 × 148 mm (évite les bandes blanches)
+function setOrient(l){land=l;W=l?1800:1216;H=l?1216:1800;document.body.classList.toggle('land',l)}
 let stream=null,facing=localStorage.getItem('pb_facing')||'user',shot=null,lastBlob=null,busy=false;
 
 /* ---------- Stockage IndexedDB ---------- */
@@ -274,7 +283,7 @@ const clearPhotos=()=>tx('readwrite',s=>s.clear());
 const gtx=(mode,fn)=>dbReady.then(()=>new Promise((res,rej)=>{const t=db.transaction('grims',mode);const s=t.objectStore('grims');const out=fn(s);t.oncomplete=()=>res(out&&out.result);t.onerror=()=>rej(t.error)}));
 
 /* ---------- Écrans ---------- */
-function show(id){document.querySelectorAll('.screen').forEach(s=>s.classList.toggle('on',s.id===id));if(id==='home'&&window.layoutHome)requestAnimationFrame(layoutHome)}
+function show(id){if(id==='home'&&land)setOrient(false);document.querySelectorAll('.screen').forEach(s=>s.classList.toggle('on',s.id===id));if(id==='home'&&window.layoutHome)requestAnimationFrame(layoutHome)}
 
 /* ---------- Caméra ---------- */
 async function startCam(){
@@ -293,7 +302,7 @@ async function startCam(){
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 $('shoot').onclick=()=>takePhoto(tget('photo'));
 async function takePhoto(sec){
-  if(busy||!stream)return;busy=true;$('shoot').classList.add('counting');$('grimBtn').disabled=true;
+  if(busy||!stream)return;busy=true;$('shoot').classList.add('counting');$('grimBtn').disabled=$('groupBtn').disabled=true;
   for(let n=sec;n>=1;n--){$('lensNum').textContent=n;$('count').textContent=n;await sleep(1000)}
   $('lensNum').textContent='';$('count').textContent='';
   $('flash').classList.add('go');
@@ -311,7 +320,7 @@ async function takePhoto(sec){
   $('chC').src=draw('',false,'none').toDataURL('image/jpeg',.8);
   $('chB').src=draw('',true,'none').toDataURL('image/jpeg',.8);
   show('choiceScr');
-  $('shoot').classList.remove('counting');$('grimBtn').disabled=false;busy=false;
+  $('shoot').classList.remove('counting');$('grimBtn').disabled=$('groupBtn').disabled=false;busy=false;
   grimEnd();
 }
 $('retake').onclick=()=>show('home');
@@ -381,6 +390,7 @@ $('grimBtn').onclick=async()=>{
   $('wNormal').style.display='none';$('wOrn').style.display='none';$('grimView').style.display='flex';
   takePhoto(tget('grim'));
 };
+$('groupBtn').onclick=()=>{if(busy||!stream)return;setOrient(true);requestAnimationFrame(()=>requestAnimationFrame(()=>takePhoto(tget('photo'))))};
 function grimEnd(){$('grimView').style.display='none';$('wNormal').style.display='contents';$('wOrn').style.display=''}
 
 /* ---------- Gestion des photos de grimaces (stockées sur l'iPad) ---------- */
@@ -419,10 +429,10 @@ $('timerBtn').onclick=async()=>{
   if(v===1)rows.forEach(([k])=>localStorage.setItem('pb_t_'+k,String(cur[k])));
   if(v===2)rows.forEach(([k])=>localStorage.removeItem('pb_t_'+k));
 };
-const APP_VERSION='v8 · 13/12/2026';
+const APP_VERSION='v9 · 13/12/2026';
 /* marge de sécurité (mm) : le SELPHY imprime un peu au-delà des pointillés */
 const marge=()=>{const v=parseInt(localStorage.getItem('pb_marge'),10);return isNaN(v)?4:Math.min(10,Math.max(0,v))};
-const safeScale=()=>1-2*marge()*(H/148)/H;
+const safeScale=()=>1-2*marge()*12.16/Math.max(W,H); // 12,16 px par mm ; pointillés sur les grands côtés
 $('pmBtn').onclick=async()=>{const m=printMode();
   const vP=ask(`<p><b>Mode d'impression</b></p>
    <p style="margin-top:8px"><b>Photo (recommandé)</b> : la photo est envoyée seule, sans marges ni texte. Il faut toucher «&nbsp;Imprimer&nbsp;» dans la feuille de partage.</p>
@@ -502,8 +512,8 @@ function sprig(g,pts,dir){
   }
 }
 const DECOS={
-  none:{label:'Aucune',tb:70,draw(){}},
-  coeurs:{label:'Cœurs enlacés',tb:424,tw:W-160,draw(g){
+  none:{label:'Aucune',tb:70,at:'frame',draw(){}},
+  coeurs:{label:'Cœurs enlacés',tb:424,twm:160,at:'bottom',draw(g){
     // tracé repris de ton modèle, en courbes de Bézier raccordées (lobes ronds), fin aux deux bouts
     const k=.55,ox=600-1000*k,oy=1425-333*k-24,M=4.2; // -24 px ≈ 2 mm plus haut
     const B=[ // x0,y0, c1, c2, x1,y1, épaisseur début, fin
@@ -523,7 +533,7 @@ const DECOS={
      [985,690, 985,830, 1130,965, 1300,970, M,2.6],
      [1300,970, 1550,975, 1800,750, 1910,400, 2.6,.7]];
     goldBez(g,B.map(([a,b,c,d,e,f,x,y,w0,w1])=>[ox+a*k,oy+b*k,ox+c*k,oy+d*k,ox+e*k,oy+f*k,ox+x*k,oy+y*k,w0,w1]));}},
-  deux:{label:'Deux cœurs',tb:70,draw(g){
+  deux:{label:'Deux cœurs',tb:70,at:'tr',draw(g){
     // deux cœurs d'un seul trait (tracé repris de ton modèle), placé en haut à droite
     const k=.37;g.translate(1160-1610*k,52-440*k);g.scale(k,k);
     gold(g,6/k);g.beginPath();
@@ -551,13 +561,14 @@ const DECOS={
     g.fillStyle=g.strokeStyle;g.beginPath();g.moveTo(...L[0]);L.forEach(p=>g.lineTo(...p));
     const e=P[n-1];g.arc(e[0],e[1],wid(n-1),0,7);R.reverse().forEach(p=>g.lineTo(...p));g.closePath();g.fill();
     g.beginPath();g.arc(P[0][0],P[0][1],wid(0),0,7);g.fill();}},
-  feuilles:{label:'Feuillage',tb:120,tw:W-200,draw(g){
+  feuilles:{label:'Feuillage',tb:120,twm:200,at:'frame',draw(g){
     const e=edges(58,16,1);gold(g,5);wobblyRect(g,e,46);g.lineWidth=4;
-    sprig(g,[760,880,1010].map(x=>[x,e.top(x)]),0);
-    sprig(g,[380,480,700,820,950].map(y=>[e.left(y),y]),Math.PI/2);
-    sprig(g,[1100,1220,1380,1500].map(y=>[e.right(y),y]),Math.PI/2);
-    sprig(g,[230,320].map(x=>[x,e.bot(x)]),Math.PI);}},
-  fil:{label:'Fil & cœur',tb:255,tw:W-160,draw(g){
+    const sx=W/1216,sy=H/1800; // en paysage, les brins sont répartis sur la largeur
+    sprig(g,[760,880,1010].map(x=>[x*sx,e.top(x*sx)]),0);
+    sprig(g,[380,480,700,820,950].map(y=>[e.left(y*sy),y*sy]),Math.PI/2);
+    sprig(g,[1100,1220,1380,1500].map(y=>[e.right(y*sy),y*sy]),Math.PI/2);
+    sprig(g,[230,320].map(x=>[x*sx,e.bot(x*sx)]),Math.PI);}},
+  fil:{label:'Fil & cœur',tb:255,twm:160,at:'bottom',draw(g){
     // petit coeur rouge
     const cx=815,cy=1672,s=5.2,rot=-.15;
     g.save();g.translate(cx,cy);g.rotate(rot);g.beginPath();
@@ -570,17 +581,24 @@ const DECOS={
     g.bezierCurveTo(730,1682,770,1700,800,1718);
     heartLoop(g,838,1662,5.9,.14);
     g.bezierCurveTo(900,1735,1000,1722,1150,1718);g.stroke();}},
-  double:{label:'Double trait',tb:120,tw:W-200,draw(g){
+  double:{label:'Double trait',tb:120,twm:200,at:'frame',draw(g){
     gold(g,4);
     g.save();g.translate(W/2,H/2);g.rotate(.006);g.translate(-W/2,-H/2);wobblyRect(g,edges(52,7,0),4);g.restore();
     g.save();g.translate(W/2,H/2);g.rotate(-.005);g.translate(-W/2,-H/2);wobblyRect(g,edges(66,6,2),4);g.restore();}}
 };
+// en paysage : motifs du bas recentrés et un peu réduits, motif du coin recalé en haut à droite
+const LS=.8;
+function drawDeco(g,D){g.save();
+  if(land&&D.at==='bottom'){g.translate(W/2,H);g.scale(LS,LS);g.translate(-608,-1800)}
+  if(land&&D.at==='tr'){g.translate(W,0);g.scale(LS,LS);g.translate(-1216,0)}
+  D.draw(g);g.restore()}
+const decoTb=D=>land&&D.at==='bottom'?Math.round(D.tb*LS):D.tb;
 // vignettes de choix (dessinées une fois sur fond gris)
 function buildDecoPicker(){
   $('decos').innerHTML=Object.entries(DECOS).map(([k,d])=>{
     const c=document.createElement('canvas');c.width=W/8;c.height=H/8;const g=c.getContext('2d');
     const q=g.createLinearGradient(0,0,0,c.height);q.addColorStop(0,'#6b6258');q.addColorStop(1,'#3a342e');g.fillStyle=q;g.fillRect(0,0,c.width,c.height);
-    g.scale(1/8,1/8);d.draw(g);
+    g.scale(1/8,1/8);drawDeco(g,d);
     return `<button data-k="${k}" class="${k===deco?'sel':''}"><img src="${c.toDataURL()}" alt="">${d.label}</button>`}).join('');
   $('decos').querySelectorAll('button').forEach(b=>b.onclick=()=>{deco=b.dataset.k;
     $('decos').querySelectorAll('button').forEach(x=>x.classList.toggle('sel',x===b));
@@ -589,26 +607,29 @@ function buildDecoPicker(){
 
 /* ---------- Composition avec texte ---------- */
 function compose(text,useBw=bw){return new Promise(r=>draw(text,useBw).toBlob(b=>r(b),'image/jpeg',.92))}
+function composeRot(text,useBw=bw){const s=draw(text,useBw),c=document.createElement('canvas');c.width=s.height;c.height=s.width;
+  const g=c.getContext('2d');g.translate(c.width,0);g.rotate(Math.PI/2);g.drawImage(s,0,0);
+  return new Promise(r=>c.toBlob(b=>r(b),'image/jpeg',.92))}
 function draw(text,useBw=bw,decoKey=deco){
   const F=curFont(),fnt=(sz,w)=>`${w||F.w} ${Math.round(sz*F.k)}px ${F.fam}`;
   const c=document.createElement('canvas');c.width=W;c.height=H;const g=c.getContext('2d');
   g.drawImage(useBw?bwShot:shot,0,0);
-  const D=DECOS[decoKey]||DECOS.none,tw=D.tw||W-100;
+  const D=DECOS[decoKey]||DECOS.none,tw=W-(D.twm||100),TB=decoTb(D);
   const ev=(localStorage.getItem('pb_event')||'').trim();
   const lines=[text.trim(),ev].filter(Boolean);
   if(lines.length){
-    const band=(text.trim()&&ev?330:230)+(D.tb-70);
+    const band=(text.trim()&&ev?330:230)+(TB-70);
     const grd=g.createLinearGradient(0,H-band-120,0,H);
     grd.addColorStop(0,'rgba(0,0,0,0)');grd.addColorStop(1,'rgba(0,0,0,.7)');
     g.fillStyle=grd;g.fillRect(0,H-band-120,W,band+120);
   }
   // zone de sécurité : décor + texte resserrés vers le centre pour ne pas finir dans la partie découpée
   const sz=safeScale();g.save();g.translate(W/2,H/2);g.scale(sz,sz);g.translate(-W/2,-H/2);
-  g.save();D.draw(g);g.restore();
+  drawDeco(g,D);
   if(lines.length){
     g.fillStyle='#fff';g.textAlign='center';g.textBaseline='alphabetic';
     g.shadowColor='rgba(0,0,0,.6)';g.shadowBlur=12;
-    let y=H-D.tb;
+    let y=H-TB;
     if(ev){g.font=fnt(56);g.fillText(ev,W/2,y,tw);y-=82}
     if(text.trim()){
       // texte des invités : même finesse que la ligne de l'événement, juste un peu plus grand
@@ -627,9 +648,12 @@ async function finish(text){
   // les deux versions sont sauvegardées ; celle choisie est marquée
   const other=await compose(text,!bw);
   lastBlob=await compose(text,bw);
+  // photo de groupe : version tournée d'un quart de tour pour le papier (portrait)
+  const pOther=land?await composeRot(text,!bw):null,pLast=land?await composeRot(text,bw):null;
+  if(pLast)lastBlob.pblob=pLast;
   const t=Date.now();
-  try{await savePhoto({date:t,text:text.trim(),printed:false,bw:!bw,chosen:false,blob:other})}catch(e){console.log(e)}
-  const rec={date:t+1,text:text.trim(),printed:false,bw:bw,chosen:true,blob:lastBlob};
+  try{await savePhoto({date:t,text:text.trim(),printed:false,bw:!bw,chosen:false,blob:other,...(pOther?{pblob:pOther,land:true}:{})})}catch(e){console.log(e)}
+  const rec={date:t+1,text:text.trim(),printed:false,bw:bw,chosen:true,blob:lastBlob,...(pLast?{pblob:pLast,land:true}:{})};
   try{rec.id=await savePhoto(rec)}catch(e){console.log(e)}
   loadRecent();
   lastBlob.rec=rec;
@@ -653,6 +677,7 @@ let prepBlob=null,prepUrl=null;
 let prepFiles=[];
 const printMode=()=>localStorage.getItem('pb_printmode')||'photo';
 function preparePrint(blob,n=1){
+  blob=blob.pblob||blob; // photo de groupe : on imprime la version tournée
   if(blob!==prepBlob){if(prepUrl)URL.revokeObjectURL(prepUrl);prepUrl=URL.createObjectURL(blob);prepBlob=blob}
   $('printArea').innerHTML=Array.from({length:n},()=>`<div class="pg"><img src="${prepUrl}" alt=""></div>`).join('');
   prepFiles=Array.from({length:n},(_,i)=>new File([blob],`photobooth-${i+1}.jpg`,{type:'image/jpeg'}));
@@ -747,11 +772,11 @@ async function openGal(){
         <span id="gNb" style="font-size:40px;font-weight:700;color:var(--gold2);min-width:50px;text-align:center">1</span>
         <button class="ghost" id="gPlus" style="width:52px;height:52px;min-height:0;padding:0;border-radius:50%;font-size:28px">+</button>
       </div>`,[['Fermer',0,1],['Partager / Enregistrer',2,1],['Réimprimer',1]]);
-    let gn=1;preparePrint(p.blob,1);const upd=()=>{preparePrint(p.blob,gn);document.getElementById('gNb').textContent=gn;const r=[...document.querySelectorAll('#dlgBtns button')].pop();r.textContent=gn>1?`Réimprimer ${gn} exemplaires`:'Réimprimer'};
+    let gn=1;preparePrint(p.pblob||p.blob,1);const upd=()=>{preparePrint(p.pblob||p.blob,gn);document.getElementById('gNb').textContent=gn;const r=[...document.querySelectorAll('#dlgBtns button')].pop();r.textContent=gn>1?`Réimprimer ${gn} exemplaires`:'Réimprimer'};
     document.getElementById('gMinus').onclick=()=>{gn=Math.max(1,gn-1);upd()};
     document.getElementById('gPlus').onclick=()=>{gn=Math.min(10,gn+1);upd()};
     const v=await vP;
-    if(v===1){let n=gn;if(paperLeft()<gn){n=await checkPaper(gn);if(n&&n!==gn)preparePrint(p.blob,n)}
+    if(v===1){let n=gn;if(paperLeft()<gn){n=await checkPaper(gn);if(n&&n!==gn)preparePrint(p.pblob||p.blob,n)}
       if(n){printNow();afterPrint(n);p.printed=true;p.copies=(p.copies||0)+n;updPhoto(p).catch(()=>{});openGal()}}
     if(v===2)shareFiles([p]);
   });
@@ -878,7 +903,7 @@ $('titleBtn').onclick=async()=>{
 window.layoutHome=layoutHome;function layoutHome(){
   // L'appareil photo est collé en bas (justify-content:flex-end) ; on mesure l'espace réellement libre
   // au-dessus de l'aperçu une fois affiché, et on agrandit (ou réduit) l'aperçu d'autant. Auto-correctif sur iPad.
-  const h=$('home'),f=document.querySelector('#home .frame');if(!h.clientHeight)return;
+  if(land)return;const h=$('home'),f=document.querySelector('#home .frame');if(!h.clientHeight)return;
   const root=document.documentElement,pt=parseFloat(getComputedStyle(h).paddingTop)||0;
   for(let k=0;k<3;k++){
     const free=f.getBoundingClientRect().top-h.getBoundingClientRect().top-pt;
