@@ -222,6 +222,7 @@ dialog img{max-height:60vh;max-width:100%;border-radius:10px;display:block;margi
     <button class="ghost" id="fontBtn">Police</button>
     <button class="ghost" id="wipe">Tout effacer</button>
     <button class="ghost" id="grimMgr">Grimaces</button>
+    <button class="ghost" id="timerBtn">Minuteries</button>
     <button class="ghost" id="pmBtn">Impression</button>
     <button class="ghost" id="paperBtn">Papier</button>
     <input type="file" id="grimFile" accept="image/*" multiple hidden>
@@ -289,7 +290,7 @@ async function startCam(){
 
 /* ---------- Prise de vue ---------- */
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
-$('shoot').onclick=()=>takePhoto(3);
+$('shoot').onclick=()=>takePhoto(tget('photo'));
 async function takePhoto(sec){
   if(busy||!stream)return;busy=true;$('shoot').classList.add('counting');$('grimBtn').disabled=true;
   for(let n=sec;n>=1;n--){$('lensNum').textContent=n;$('count').textContent=n;await sleep(1000)}
@@ -377,7 +378,7 @@ $('grimBtn').onclick=async()=>{
   else{const g=GRIMACES[i];$('grimFace').innerHTML=faceSVG(g.f);$('grimFace').style.display='';$('grimImg').style.display='none';
     $('grimName').textContent=g.n;$('grimTip').textContent=g.t;}
   $('wNormal').style.display='none';$('wOrn').style.display='none';$('grimView').style.display='flex';
-  takePhoto(5);
+  takePhoto(tget('grim'));
 };
 function grimEnd(){$('grimView').style.display='none';$('wNormal').style.display='contents';$('wOrn').style.display=''}
 
@@ -403,6 +404,20 @@ async function showGrimMgr(){
   const v=await vP;if(v===1)$('grimFile').click();
 }
 $('grimMgr').onclick=showGrimMgr;
+$('timerBtn').onclick=async()=>{
+  const rows=[['photo','Compte à rebours photo'],['grim','Compte à rebours photo grimace'],['end','Message de fin (merci / trop tard)']];
+  const cur={};rows.forEach(([k])=>cur[k]=tget(k));
+  const vP=ask(`<p><b>Minuteries</b> (en secondes)</p>`+rows.map(([k,l])=>`<div style="display:flex;align-items:center;justify-content:space-between;gap:14px;margin-top:14px">
+     <span>${l}</span><span style="display:flex;align-items:center;gap:10px">
+     <button class="ghost" data-k="${k}" data-d="-1" style="width:44px;height:44px;min-height:0;padding:0;border-radius:50%;font-size:24px">−</button>
+     <b id="tv_${k}" style="min-width:40px;text-align:center;font-size:24px;color:var(--gold2)">${cur[k]}</b>
+     <button class="ghost" data-k="${k}" data-d="1" style="width:44px;height:44px;min-height:0;padding:0;border-radius:50%;font-size:24px">+</button></span></div>`).join(''),
+    [['Annuler',0,1],['Par défaut',2,1],['Enregistrer',1]]);
+  document.querySelectorAll('#dlgBody [data-k]').forEach(b=>b.onclick=()=>{const k=b.dataset.k;cur[k]=Math.min(TLIM[k][1],Math.max(TLIM[k][0],cur[k]+ +b.dataset.d));document.getElementById('tv_'+k).textContent=cur[k]});
+  const v=await vP;
+  if(v===1)rows.forEach(([k])=>localStorage.setItem('pb_t_'+k,String(cur[k])));
+  if(v===2)rows.forEach(([k])=>localStorage.removeItem('pb_t_'+k));
+};
 $('pmBtn').onclick=async()=>{const m=printMode();
   const v=await ask(`<p><b>Mode d'impression</b></p>
    <p style="margin-top:8px"><b>Photo (recommandé)</b> : la photo est envoyée seule, sans marges ni texte. Il faut toucher «&nbsp;Imprimer&nbsp;» dans la feuille de partage.</p>
@@ -578,10 +593,11 @@ function draw(text,useBw=bw,decoKey=deco){
     g.fillStyle='#fff';g.textAlign='center';g.textBaseline='alphabetic';
     g.shadowColor='rgba(0,0,0,.6)';g.shadowBlur=12;
     let y=H-D.tb;
-    if(ev){g.font=fnt(56);g.fillText(ev,W/2,y,tw);y-=100}
+    if(ev){g.font=fnt(56);g.fillText(ev,W/2,y,tw);y-=82}
     if(text.trim()){
-      let size=110;g.font=fnt(size);
-      while(g.measureText(text.trim()).width>tw&&size>50){size-=4;g.font=fnt(size)}
+      // texte des invités : même finesse que la ligne de l'événement, juste un peu plus grand
+      let size=70;g.font=fnt(size);
+      while(g.measureText(text.trim()).width>tw&&size>40){size-=2;g.font=fnt(size)}
       g.fillText(text.trim(),W/2,y,tw);
     }
   }
@@ -630,7 +646,10 @@ function printNow(){
     window.print();
   }catch(e){console.log(e);try{window.print()}catch(_){}}
 }
-function thanks(msg){$('thanksMsg').textContent=msg;show('thanks');setTimeout(()=>show('home'),2500)}
+/* minuteries réglables dans la galerie (en secondes) */
+const TDEF={end:5,photo:3,grim:5},TLIM={end:[1,20],photo:[1,10],grim:[2,15]};
+const tget=k=>{const v=parseInt(localStorage.getItem('pb_t_'+k),10);return isNaN(v)?TDEF[k]:Math.min(TLIM[k][1],Math.max(TLIM[k][0],v))};
+function thanks(msg){$('thanksMsg').textContent=msg;show('thanks');setTimeout(()=>show('home'),tget('end')*1000)}
 let nb=1;const MAXC=10;
 function setNb(v){nb=Math.max(1,Math.min(MAXC,v));preparePrint(lastBlob,nb);$('nb').textContent=nb;$('minus').disabled=nb<=1;$('plus').disabled=nb>=MAXC;
   $('doPrint').textContent=nb>1?`Imprimer ${nb} exemplaires`:'Imprimer'}
@@ -662,7 +681,7 @@ async function checkPaper(n){
   if(v===-1){ink?reloadAll():setPaper(PAPER);return Math.min(n,paperLeft(),inkLeft())}
   return v||0;
 }
-function afterPrint(n){setPaper(paperLeft()-n);setInk(inkLeft()-n);if(paperLeft()===0||inkLeft()===0)setTimeout(emptyAlert,2800)}
+function afterPrint(n){setPaper(paperLeft()-n);setInk(inkLeft()-n);if(paperLeft()===0||inkLeft()===0)setTimeout(emptyAlert,tget('end')*1000+300)}
 
 $('doPrint').onclick=async()=>{
   const want=nb,rec=lastBlob.rec;
