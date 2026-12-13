@@ -69,6 +69,21 @@ dialog img{max-height:60vh;max-width:100%;border-radius:10px;display:block;margi
 
 <!-- Accueil -->
 <section class="screen on" id="home">
+  <style>
+  #home{gap:10px;padding-top:max(14px,env(safe-area-inset-top));padding-bottom:max(10px,env(safe-area-inset-bottom))}
+  #home .frame{height:min(calc(100dvh - 160px),135vw)}
+  #shoot{width:82px;height:82px;border-width:4px}
+  #shoot::after{width:60px;height:60px}
+  #home .cap{font-size:22px;margin-top:-4px}
+  #recent{position:absolute;left:max(130px,calc((100vw - (100dvh - 160px)*2/3)/4));top:50%;transform:translate(-50%,-50%);display:none;flex-direction:column;align-items:center;gap:14px}
+  #recent.on{display:flex}
+  #recent .rt{font-family:'Dancing Script',cursive;font-weight:700;font-size:24px;color:var(--gold2)}
+  #recent img{height:calc((100dvh - 240px)/2);aspect-ratio:2/3;object-fit:cover;border-radius:12px;border:3px solid #f6f1e7;box-shadow:0 10px 30px #000a;display:block}
+  #recent img:nth-of-type(1){transform:rotate(-3deg)}
+  #recent img:nth-of-type(2){transform:rotate(2deg)}
+  @media (max-width:900px),(orientation:portrait){#recent{display:none!important}}
+  </style>
+  <aside id="recent" aria-label="Dernières photos"><p class="rt">Dernières photos</p><div id="recentList" style="display:flex;flex-direction:column;gap:16px"></div></aside>
   <div class="frame"><video id="video" autoplay playsinline muted></video><div id="count"></div></div>
   <button id="shoot" aria-label="Prendre la photo"></button>
   <p class="cap">Touchez pour la photo</p>
@@ -225,6 +240,7 @@ async function finish(text){
   lastBlob=await compose(text);
   const rec={date:Date.now(),text:text.trim(),printed:false,blob:lastBlob};
   try{rec.id=await savePhoto(rec)}catch(e){console.log(e)}
+  loadRecent();
   lastBlob.rec=rec;
   $('final').src=URL.createObjectURL(lastBlob);
   show('askScr');
@@ -301,7 +317,7 @@ async function shareFiles(list){
 }
 $('exportAll').onclick=async()=>{const l=await allPhotos();if(!l.length)return ask('<p>Aucune photo pour l’instant.</p>',[['OK',0]]);
   await ask(`<p>${l.length} photo(s) à exporter.<br>Dans la feuille de partage, choisis <b>« Enregistrer les images »</b>.</p>`,[['OK',0]]);shareFiles(l)};
-$('wipe').onclick=async()=>{if(await ask('<p><b>Effacer toutes les photos ?</b><br>Pense à les exporter avant. Action définitive.</p>',[['Annuler',false,1],['Tout effacer',true]])){await clearPhotos();openGal()}};
+$('wipe').onclick=async()=>{if(await ask('<p><b>Effacer toutes les photos ?</b><br>Pense à les exporter avant. Action définitive.</p>',[['Annuler',false,1],['Tout effacer',true]])){await clearPhotos();openGal();loadRecent()}};
 $('flip').onclick=()=>{facing=facing==='user'?'environment':'user';localStorage.setItem('pb_facing',facing);startCam();ask(`<p>Caméra ${facing==='user'?'avant':'arrière'} sélectionnée.</p>`,[['OK',0]])};
 $('eventBtn').onclick=async()=>{
   const cur=localStorage.getItem('pb_event')||'';
@@ -319,6 +335,17 @@ $('fontBtn').onclick=async()=>{
 };
 
 /* ---------- Démarrage ---------- */
+/* deux dernières photos à gauche de l'écran d'accueil */
+let recentUrls=[];
+async function loadRecent(){
+  let list=[];try{list=await allPhotos()}catch(e){}
+  list.sort((a,b)=>b.date-a.date);
+  recentUrls.forEach(u=>URL.revokeObjectURL(u));
+  recentUrls=list.slice(0,2).map(p=>URL.createObjectURL(p.blob));
+  $('recentList').innerHTML=recentUrls.map(u=>`<img src="${u}" alt="">`).join('');
+  $('recent').classList.toggle('on',recentUrls.length>0);
+}
+loadRecent();
 startCam();
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&(!stream||!stream.active))startCam()});
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
