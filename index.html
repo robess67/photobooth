@@ -69,7 +69,7 @@ dialog img{max-height:60vh;max-width:100%;border-radius:10px;display:block;margi
 <!-- Accueil -->
 <section class="screen on" id="home">
   <style>
-  #home{gap:6px;justify-content:flex-end;overflow:hidden;padding-top:max(10px,env(safe-area-inset-top));padding-bottom:max(8px,env(safe-area-inset-bottom))}
+  #home{gap:6px;justify-content:flex-end;overflow:hidden;padding-top:max(10px,env(safe-area-inset-top));padding-bottom:max(0px,calc(env(safe-area-inset-bottom) - 10px))}
   #err:empty{display:none}
   #home .frame{height:var(--fh,calc(100dvh - 124px));flex:none}
   /* déclencheur : appareil photo doré, le compte à rebours s'affiche dans l'objectif */
@@ -84,6 +84,11 @@ dialog img{max-height:60vh;max-width:100%;border-radius:10px;display:block;margi
   #recent{left:calc((100vw - var(--fw,440px))/4);display:none}
   #recent.on{display:flex}
   #welcome{left:calc(100vw - (100vw - var(--fw,440px))/4)}
+  #grimBtn{margin-top:10px;padding:14px 30px;min-height:52px;font-size:18px}
+  /* cadre de taille fixe : la page ne bouge pas, quelle que soit la photo */
+  #grimBox{width:min(240px,100%);aspect-ratio:3/4;border-radius:14px;border:4px solid #f6e3a6;overflow:hidden;box-shadow:0 12px 34px #000b,0 0 22px #d8b56a55;background:#1a1712;display:grid;place-items:center}
+  #grimImg{width:100%;height:100%;object-fit:cover;display:none}
+  #grimFace{width:80%;height:auto;filter:drop-shadow(0 0 12px #d8b56a66)}
   .side .rt{font-family:'Dancing Script',cursive;font-weight:700;font-size:26px;color:var(--gold2)}
   #slide{position:relative;width:min(100%,270px);aspect-ratio:2/3;transform:rotate(-2.5deg);border-radius:12px;border:4px solid #f6f1e7;box-shadow:0 14px 40px #000b;overflow:hidden;background:#222}
   #slide img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;will-change:opacity}
@@ -99,11 +104,20 @@ dialog img{max-height:60vh;max-width:100%;border-radius:10px;display:block;margi
   <aside id="welcome" class="side" aria-label="Accueil">
     <canvas id="wOrn" width="540" height="360"></canvas>
     <h2 id="wTitle">Bienvenue</h2><p id="wSub"></p>
+    <div id="wNormal" style="display:contents">
     <ol class="steps">
       <li><b>1</b><span>Touchez l’appareil photo doré et souriez&nbsp;: 3,&nbsp;2,&nbsp;1…&nbsp;clic&nbsp;!</span></li>
       <li><b>2</b><span>Choisissez couleur ou noir &amp; blanc, un petit mot et une décoration.</span></li>
       <li><b>3</b><span>Imprimez votre souvenir et emportez-le avec vous pour vous remémorer ce moment.</span></li>
     </ol>
+    <button id="grimBtn">Photo grimace</button>
+    </div>
+    <div id="grimView" style="display:none;flex-direction:column;align-items:center;gap:10px">
+      <p class="rt" style="font-size:22px">Imitez cette grimace&nbsp;!</p>
+      <div id="grimBox"><img id="grimImg" alt=""><svg id="grimFace" viewBox="0 0 200 200" aria-hidden="true"></svg></div>
+      <p id="grimName" style="font-family:'Dancing Script',cursive;font-weight:700;font-size:38px;color:var(--gold2);line-height:1.1"></p>
+      <p id="grimTip" style="font-size:16px;opacity:.8"></p>
+    </div>
   </aside>
   <div class="frame"><video id="video" autoplay playsinline muted></video><div id="count"></div></div>
   <button id="shoot" aria-label="Prendre la photo"><svg viewBox="0 0 104 78" aria-hidden="true">
@@ -203,7 +217,9 @@ dialog img{max-height:60vh;max-width:100%;border-radius:10px;display:block;margi
     <button class="ghost" id="eventBtn">Texte sur les photos</button>
     <button class="ghost" id="fontBtn">Police</button>
     <button class="ghost" id="wipe">Tout effacer</button>
+    <button class="ghost" id="grimMgr">Grimaces</button>
     <button class="ghost" id="paperBtn">Papier</button>
+    <input type="file" id="grimFile" accept="image/*" multiple hidden>
     <button id="selBtn">Sélectionner</button>
   </div>
   <div class="bar" id="selBar" style="display:none;position:sticky;top:0;z-index:2;background:var(--bg);padding:10px 0">
@@ -236,8 +252,10 @@ let stream=null,facing=localStorage.getItem('pb_facing')||'user',shot=null,lastB
 /* ---------- Stockage IndexedDB ---------- */
 let db;
 const dbReady=new Promise((res,rej)=>{
-  const r=indexedDB.open('photobooth',1);
-  r.onupgradeneeded=()=>r.result.createObjectStore('photos',{keyPath:'id',autoIncrement:true});
+  const r=indexedDB.open('photobooth',2);
+  r.onupgradeneeded=()=>{const d=r.result;
+    if(!d.objectStoreNames.contains('photos'))d.createObjectStore('photos',{keyPath:'id',autoIncrement:true});
+    if(!d.objectStoreNames.contains('grims'))d.createObjectStore('grims',{keyPath:'id',autoIncrement:true})};
   r.onsuccess=()=>{db=r.result;res()};r.onerror=()=>rej(r.error);
 });
 if(navigator.storage&&navigator.storage.persist)navigator.storage.persist();
@@ -246,6 +264,7 @@ const savePhoto=o=>tx('readwrite',s=>s.add(o));
 const updPhoto=o=>tx('readwrite',s=>s.put(o));
 const allPhotos=()=>tx('readonly',s=>s.getAll());
 const clearPhotos=()=>tx('readwrite',s=>s.clear());
+const gtx=(mode,fn)=>dbReady.then(()=>new Promise((res,rej)=>{const t=db.transaction('grims',mode);const s=t.objectStore('grims');const out=fn(s);t.oncomplete=()=>res(out&&out.result);t.onerror=()=>rej(t.error)}));
 
 /* ---------- Écrans ---------- */
 function show(id){document.querySelectorAll('.screen').forEach(s=>s.classList.toggle('on',s.id===id));if(id==='home'&&window.layoutHome)requestAnimationFrame(layoutHome)}
@@ -265,9 +284,10 @@ async function startCam(){
 
 /* ---------- Prise de vue ---------- */
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
-$('shoot').onclick=async()=>{
-  if(busy||!stream)return;busy=true;$('shoot').classList.add('counting');
-  for(const n of [3,2,1]){$('lensNum').textContent=n;$('count').textContent=n;await sleep(1000)}
+$('shoot').onclick=()=>takePhoto(3);
+async function takePhoto(sec){
+  if(busy||!stream)return;busy=true;$('shoot').classList.add('counting');$('grimBtn').disabled=true;
+  for(let n=sec;n>=1;n--){$('lensNum').textContent=n;$('count').textContent=n;await sleep(1000)}
   $('lensNum').textContent='';$('count').textContent='';
   $('flash').classList.add('go');
   const v=$('video'),vw=v.videoWidth,vh=v.videoHeight;
@@ -284,8 +304,9 @@ $('shoot').onclick=async()=>{
   $('chC').src=draw('',false,'none').toDataURL('image/jpeg',.8);
   $('chB').src=draw('',true,'none').toDataURL('image/jpeg',.8);
   show('choiceScr');
-  $('shoot').classList.remove('counting');busy=false;
-};
+  $('shoot').classList.remove('counting');$('grimBtn').disabled=false;busy=false;
+  grimEnd();
+}
 $('retake').onclick=()=>show('home');
 $('retake2').onclick=()=>show('home');
 /* noir et blanc : luminance + léger contraste (calculé une fois par photo) */
@@ -299,6 +320,84 @@ function toBW(src){
 function pick(v){bw=v;deco='none';buildDecoPicker();$('txt').value='';$('prev').src=draw('').toDataURL('image/jpeg',.8);show('textScr')}
 $('pickC').onclick=()=>pick(false);
 $('pickB').onclick=()=>pick(true);
+
+/* ---------- Défi grimace : un visage doré à imiter, 5 secondes pour le faire ---------- */
+const GRIMACES=[
+ {n:'La langue tirée',t:'Tirez la langue au maximum !',f:'eyes:open;mouth:tongue'},
+ {n:'Les yeux qui louchent',t:'Louchez sur votre nez !',f:'eyes:cross;mouth:wavy'},
+ {n:'Le bisou',t:'Faites un énorme bisou !',f:'eyes:closed;mouth:kiss'},
+ {n:'Le poisson',t:'Gonflez les joues comme un poisson !',f:'eyes:big;mouth:o;cheeks'},
+ {n:'Le grognon',t:'Froncez les sourcils, l’air fâché !',f:'eyes:open;brows:angry;mouth:frown'},
+ {n:'La grosse surprise',t:'Ouvrez grand la bouche et les yeux !',f:'eyes:big;brows:up;mouth:bigO'},
+ {n:'Le clin d’œil coquin',t:'Un clin d’œil et la langue sur le côté !',f:'eyes:wink;mouth:sideTongue'},
+ {n:'Les dents de lapin',t:'Montrez vos dents de devant !',f:'eyes:happy;mouth:bunny'}
+];
+function faceSVG(spec){
+  const has=k=>spec.includes(k),G='stroke="url(#fg)" fill="none" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"';
+  let o=`<defs><linearGradient id="fg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f6e3a6"/><stop offset=".5" stop-color="#d8b56a"/><stop offset="1" stop-color="#f3dc9c"/></linearGradient></defs>`;
+  o+=`<circle cx="100" cy="100" r="86" ${G}/>`;
+  const eye=(x,y,r=11)=>`<circle cx="${x}" cy="${y}" r="${r}" ${G}/>`,dot=(x,y,r=5)=>`<circle cx="${x}" cy="${y}" r="${r}" fill="#f6e3a6"/>`;
+  if(has('eyes:open'))o+=eye(70,82)+dot(70,84)+eye(130,82)+dot(130,84);
+  if(has('eyes:big'))o+=eye(70,80,16)+dot(70,80,6)+eye(130,80,16)+dot(130,80,6);
+  if(has('eyes:cross'))o+=eye(70,82,14)+dot(79,86,6)+eye(130,82,14)+dot(121,86,6);
+  if(has('eyes:closed'))o+=`<path d="M58 84 Q70 94 82 84 M118 84 Q130 94 142 84" ${G}/>`;
+  if(has('eyes:happy'))o+=`<path d="M58 86 Q70 72 82 86 M118 86 Q130 72 142 86" ${G}/>`;
+  if(has('eyes:wink'))o+=`<path d="M58 84 Q70 92 82 84" ${G}/>`+eye(130,82)+dot(130,84);
+  if(has('brows:angry'))o+=`<path d="M54 60 L84 70 M146 60 L116 70" ${G}/>`;
+  if(has('brows:up'))o+=`<path d="M54 54 Q70 42 86 54 M114 54 Q130 42 146 54" ${G}/>`;
+  if(has('cheeks'))o+=`<circle cx="52" cy="122" r="20" ${G}/><circle cx="148" cy="122" r="20" ${G}/>`;
+  if(has('mouth:tongue'))o+=`<path d="M64 120 Q100 150 136 120" ${G}/><path d="M86 132 Q86 168 100 168 Q114 168 114 132" ${G}/><path d="M100 140 L100 156" ${G}/>`;
+  if(has('mouth:wavy'))o+=`<path d="M66 132 Q76 122 86 132 T106 132 T126 132 T136 128" ${G}/>`;
+  if(has('mouth:kiss'))o+=`<path d="M96 116 Q110 118 100 126 Q112 130 98 138" ${G}/><path d="M150 112 c-6-8-18-2-10 8 l10 9 l10-9 c8-10-4-16-10-8z" fill="#f6e3a6" opacity=".9"/>`;
+  if(has('mouth:o'))o+=`<circle cx="100" cy="132" r="9" ${G}/>`;
+  if(has('mouth:bigO'))o+=`<ellipse cx="100" cy="136" rx="18" ry="24" ${G}/>`;
+  if(has('mouth:frown'))o+=`<path d="M70 142 Q100 118 130 142" ${G}/>`;
+  if(has('mouth:sideTongue'))o+=`<path d="M66 124 Q100 146 134 120" ${G}/><path d="M112 134 Q120 160 134 154 Q142 148 130 128" ${G}/>`;
+  if(has('mouth:bunny'))o+=`<path d="M60 118 Q100 156 140 118 Z" ${G}/><path d="M90 122 V138 H100 V122 M100 122 V138 H110 V122" ${G}/>`;
+  return o;
+}
+let lastGrim=-1,grimUrl=null;
+const GTIPS={'La rockeuse':'Tirez la langue et faites les cornes du rock !','Le gros biceps':'Montrez vos plus beaux muscles !','Le moqueur':'Mains sur les oreilles et langue tirée !',
+ 'La trouille':'Ayez l’air terrifié !','Les joues gonflées':'Gonflez les joues et fermez les yeux !','Le super content':'Grand sourire et pouces en l’air !',
+ 'La bouche de canard':'Faites une bouche de canard !','Les yeux qui louchent':'Louchez et gonflez les joues !','Le petit malin':'Un clin d’œil et un grand sourire !',
+ 'La mamie rock':'Prenez un air de star et tirez la langue !','Les costauds':'Biceps et cri de guerre !','Le sourire forcé':'Le sourire le plus forcé possible !',
+ 'Les grandes oreilles':'Mains derrière les oreilles et langue tirée !','Les dents serrées':'Montrez toutes vos dents !','La bouche élastique':'Étirez votre bouche avec les doigts !'};
+$('grimBtn').onclick=async()=>{
+  if(busy||!stream)return;
+  let list=[];try{list=await gtx('readonly',st=>st.getAll())}catch(e){}
+  const n=list.length||GRIMACES.length;let i;do{i=Math.floor(Math.random()*n)}while(i===lastGrim&&n>1);lastGrim=i;
+  if(list.length){const g=list[i];if(grimUrl)URL.revokeObjectURL(grimUrl);grimUrl=URL.createObjectURL(g.blob);
+    $('grimImg').src=grimUrl;$('grimImg').style.display='block';$('grimFace').style.display='none';
+    $('grimName').textContent=g.name;$('grimTip').textContent=GTIPS[g.name]||'Imitez cette grimace !';}
+  else{const g=GRIMACES[i];$('grimFace').innerHTML=faceSVG(g.f);$('grimFace').style.display='';$('grimImg').style.display='none';
+    $('grimName').textContent=g.n;$('grimTip').textContent=g.t;}
+  $('wNormal').style.display='none';$('wOrn').style.display='none';$('grimView').style.display='flex';
+  takePhoto(5);
+};
+function grimEnd(){$('grimView').style.display='none';$('wNormal').style.display='contents';$('wOrn').style.display=''}
+
+/* ---------- Gestion des photos de grimaces (stockées sur l'iPad) ---------- */
+function cropTo34(file){return new Promise((res,rej)=>{const u=URL.createObjectURL(file),im=new Image();
+  im.onload=()=>{const W=600,H=800,c=document.createElement('canvas');c.width=W;c.height=H;
+    let sw=im.width,sh=sw*4/3;if(sh>im.height){sh=im.height;sw=sh*3/4}
+    c.getContext('2d').drawImage(im,(im.width-sw)/2,(im.height-sh)/2,sw,sh,0,0,W,H);URL.revokeObjectURL(u);c.toBlob(b=>res(b),'image/jpeg',.88)};
+  im.onerror=rej;im.src=u})}
+const grimName=f=>f.name.replace(/\.[^.]+$/,'').replace(/^\d+\s*[-_.]?\s*/,'').trim()||'Grimace';
+$('grimFile').onchange=async e=>{const fs=[...e.target.files];e.target.value='';
+  for(const f of fs){try{const b=await cropTo34(f);await gtx('readwrite',st=>st.add({name:grimName(f),blob:b,date:Date.now()}))}catch(err){console.log(err)}}
+  showGrimMgr()};
+let gmUrls=[];
+async function showGrimMgr(){
+  let list=[];try{list=await gtx('readonly',st=>st.getAll())}catch(e){}
+  gmUrls.forEach(u=>URL.revokeObjectURL(u));gmUrls=list.map(g=>URL.createObjectURL(g.blob));
+  const grid=list.length?`<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:10px;max-height:52vh;overflow:auto;margin-top:12px">${list.map((g,i)=>
+    `<div style="text-align:center;font-size:12px"><img src="${gmUrls[i]}" style="width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:8px;display:block"><div style="margin:4px 0">${esc(g.name)}</div><button class="ghost" data-del="${g.id}" style="padding:4px 10px;min-height:0;font-size:12px">Retirer</button></div>`).join('')}</div>`
+    :'<p class="hint" style="margin-top:10px">Aucune photo : les visages dorés dessinés sont utilisés.</p>';
+  const vP=ask(`<p><b>Photos de grimaces</b> (${list.length})</p><p class="hint">Le nom de la grimace = le nom du fichier (sans le numéro devant).</p>${grid}`,[['Fermer',0,1],['Ajouter des photos',1]]);
+  document.querySelectorAll('#dlgBody [data-del]').forEach(b=>b.onclick=async()=>{await gtx('readwrite',st=>st.delete(+b.dataset.del));$('dlg').close();showGrimMgr()});
+  const v=await vP;if(v===1)$('grimFile').click();
+}
+$('grimMgr').onclick=showGrimMgr;
 
 /* ---------- Polices ---------- */
 const FONTS={
