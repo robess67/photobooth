@@ -59,8 +59,9 @@ dialog img{max-height:60vh;max-width:100%;border-radius:10px;display:block;margi
   @page{size:100mm 148mm;margin:0}
   html,body{background:#fff;height:auto;overflow:visible}
   body>*:not(#printArea){display:none!important}
-  #printArea{display:block;width:100vw;height:100vh}
-  #printArea img{width:100%;height:100%;object-fit:cover;display:block}
+  #printArea{display:block;width:100mm;height:148mm;margin:0;overflow:hidden}
+  #printArea img{width:100mm;height:148mm;object-fit:cover;display:block;break-after:page;page-break-after:always}
+  #printArea img:last-child{break-after:auto;page-break-after:auto}
 }
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
@@ -140,11 +141,17 @@ dialog img{max-height:60vh;max-width:100%;border-radius:10px;display:block;margi
 <!-- Impression ? -->
 <section class="screen" id="askScr">
   <div class="frame"><img id="final" alt="Photo finale"></div>
+  <style>
+  #askScr .qty{display:flex;gap:12px;justify-content:center;flex-wrap:wrap}
+  #askScr .qty button{width:78px;height:78px;min-height:0;padding:0;border-radius:50%;font-size:30px;line-height:1}
+  #askScr .qty button small{display:block;font-size:11px;font-weight:600;margin-top:2px}
+  </style>
   <h1>Imprimer cette photo ?</h1>
-  <div class="row">
-    <button class="ghost" id="noPrint">Non merci</button>
-    <button id="yesPrint">Oui, imprimer</button>
+  <p class="cap" style="margin-top:-10px">Combien d'exemplaires ?</p>
+  <div class="qty">
+    <button data-n="1">1</button><button data-n="2">2</button><button data-n="3">3</button><button data-n="4">4</button>
   </div>
+  <button class="ghost" id="noPrint">Non merci, pas d'impression</button>
   <p class="hint">La photo est gardée dans tous les cas.</p>
 </section>
 
@@ -168,7 +175,7 @@ dialog img{max-height:60vh;max-width:100%;border-radius:10px;display:block;margi
 
 <button id="gear" aria-label="Galerie (appui long)">⚙︎</button>
 <div id="flash"></div>
-<div id="printArea"><img id="printImg" alt=""></div>
+<div id="printArea"></div>
 
 <dialog id="dlg"><div id="dlgBody"></div><div class="row" id="dlgBtns"></div></dialog>
 
@@ -444,20 +451,22 @@ $('kbOk').onclick=()=>{$('txt').blur();window.scrollTo(0,0)};
 $('txt').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();$('kbOk').click()}});
 
 /* ---------- Impression ---------- */
-function printBlob(blob){
+// n exemplaires = n pages envoyées : dans la fenêtre d'iOS, « Copies » reste toujours à 1
+function printBlob(blob,n=1){
   return new Promise(res=>{
-    const img=$('printImg');
-    img.onload=()=>{setTimeout(()=>{window.print();res()},150)};
-    img.src=URL.createObjectURL(blob);
+    const u=URL.createObjectURL(blob);
+    $('printArea').innerHTML=Array.from({length:n},()=>`<img src="${u}" alt="">`).join('');
+    const imgs=[...$('printArea').querySelectorAll('img')];let left=imgs.length;
+    imgs.forEach(im=>{const done=()=>{if(--left===0)setTimeout(()=>{window.print();res()},150)};im.complete?done():im.onload=done});
   });
 }
 function thanks(msg){$('thanksMsg').textContent=msg;show('thanks');setTimeout(()=>show('home'),2500)}
-$('yesPrint').onclick=async()=>{
-  const rec=lastBlob.rec;
-  await printBlob(lastBlob);
-  if(rec&&rec.id){rec.printed=true;updPhoto(rec).catch(()=>{})}
-  thanks('Impression en cours… merci !');
-};
+document.querySelectorAll('#askScr .qty button').forEach(btn=>btn.onclick=async()=>{
+  const n=+btn.dataset.n,rec=lastBlob.rec;
+  await printBlob(lastBlob,n);
+  if(rec&&rec.id){rec.printed=true;rec.copies=(rec.copies||0)+n;updPhoto(rec).catch(()=>{})}
+  thanks(n>1?`Impression de ${n} exemplaires… merci !`:'Impression en cours… merci !');
+});
 $('noPrint').onclick=()=>thanks('Photo gardée, merci !');
 
 /* ---------- Dialogue maison ---------- */
