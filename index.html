@@ -195,7 +195,20 @@ dialog img{max-height:60vh;max-width:100%;border-radius:10px;display:block;margi
     <button class="ghost" id="eventBtn">Texte sur les photos</button>
     <button class="ghost" id="fontBtn">Police</button>
     <button class="ghost" id="wipe">Tout effacer</button>
+    <button class="ghost" id="paperBtn">Papier</button>
+    <button id="selBtn">Sélectionner</button>
   </div>
+  <div class="bar" id="selBar" style="display:none;position:sticky;top:0;z-index:2;background:var(--bg);padding:10px 0">
+    <span id="selN" style="align-self:center;color:var(--gold2);font-weight:700;min-width:130px"></span>
+    <button class="ghost" id="selAll">Tout sélectionner</button>
+    <button id="selExp">Exporter la sélection</button>
+    <button class="ghost" id="selDel" style="border-color:#e0283f99;color:#ff8a96">Supprimer la sélection</button>
+    <button class="ghost" id="selEnd">Terminer</button>
+  </div>
+  <style>
+  #grid figure.pick img{outline:4px solid var(--gold2);outline-offset:-4px;opacity:.85}
+  #grid figure.pick::after{content:'✓';position:absolute;top:6px;right:6px;width:30px;height:30px;border-radius:50%;background:var(--gold2);color:#1a1408;font-weight:800;display:grid;place-items:center}
+  </style>
   <p class="hint" id="count2"></p>
   <div id="grid"></div>
 </section>
@@ -481,22 +494,53 @@ $('txt').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();$
 
 /* ---------- Impression ---------- */
 // n exemplaires = n pages envoyées : dans la fenêtre d'iOS, « Copies » reste toujours à 1
-function printBlob(blob,n=1){
-  return new Promise(res=>{
-    const u=URL.createObjectURL(blob);
-    $('printArea').innerHTML=Array.from({length:n},()=>`<div class="pg"><img src="${u}" alt=""></div>`).join('');
-    const imgs=[...$('printArea').querySelectorAll('img')];let left=imgs.length;
-    imgs.forEach(im=>{const done=()=>{if(--left===0)setTimeout(()=>{window.print();res()},150)};im.complete?done():im.onload=done});
-  });
+// Les pages sont préparées À L'AVANCE, puis window.print() est appelé directement dans le toucher :
+// Safari n'affiche ainsi plus « L'impression automatique n'est pas autorisée ».
+let prepBlob=null,prepUrl=null;
+function preparePrint(blob,n=1){
+  if(blob!==prepBlob){if(prepUrl)URL.revokeObjectURL(prepUrl);prepUrl=URL.createObjectURL(blob);prepBlob=blob}
+  $('printArea').innerHTML=Array.from({length:n},()=>`<div class="pg"><img src="${prepUrl}" alt=""></div>`).join('');
 }
+function printNow(){try{window.print()}catch(e){console.log(e)}}
 function thanks(msg){$('thanksMsg').textContent=msg;show('thanks');setTimeout(()=>show('home'),2500)}
 let nb=1;const MAXC=10;
-function setNb(v){nb=Math.max(1,Math.min(MAXC,v));$('nb').textContent=nb;$('minus').disabled=nb<=1;$('plus').disabled=nb>=MAXC;
+function setNb(v){nb=Math.max(1,Math.min(MAXC,v));preparePrint(lastBlob,nb);$('nb').textContent=nb;$('minus').disabled=nb<=1;$('plus').disabled=nb>=MAXC;
   $('doPrint').textContent=nb>1?`Imprimer ${nb} exemplaires`:'Imprimer'}
 $('minus').onclick=()=>setNb(nb-1);$('plus').onclick=()=>setNb(nb+1);
+/* ---------- Compteurs papier (bac : 18 feuilles) et encre (cartouche : 54 avec le kit RP-108) ---------- */
+const PAPER=18;
+const num=(k,d)=>{const v=parseInt(localStorage.getItem(k),10);return isNaN(v)?d:v};
+const inkCap=()=>num('pb_inkcap',54);
+const paperLeft=()=>num('pb_paper',PAPER),inkLeft=()=>num('pb_ink',inkCap());
+function setPaper(v){try{localStorage.setItem('pb_paper',String(Math.max(0,v)))}catch(e){}}
+function setInk(v){try{localStorage.setItem('pb_ink',String(Math.max(0,v)))}catch(e){}}
+const reloadAll=()=>{setInk(inkCap());setPaper(PAPER)};
+async function emptyAlert(){
+  const ink=inkLeft()===0;
+  const v=await ask(ink
+    ?`<p style="font-size:22px"><b>Cartouche d'encre terminée&nbsp;!</b></p><p style="margin-top:8px">Les ${inkCap()} impressions de la cartouche sont faites.<br>Remplacez la <b>cartouche d'encre</b> et rechargez le <b>papier</b> (${PAPER} feuilles),<br>puis touchez «&nbsp;Cartouche et papier changés&nbsp;».</p>`
+    :`<p style="font-size:22px"><b>Plus de papier&nbsp;!</b></p><p style="margin-top:8px">Les ${PAPER} feuilles du bac sont imprimées.<br>Rechargez le bac de l'imprimante, puis touchez «&nbsp;Papier rechargé&nbsp;».</p>`,
+    [['Plus tard',0,1],[ink?'Cartouche et papier changés':'Papier rechargé',1]]);
+  if(v){ink?reloadAll():setPaper(PAPER)}
+}
+// vérifie papier + encre avant d'imprimer ; renvoie le nombre de pages imprimables (0 = annulé)
+async function checkPaper(n){
+  const p=paperLeft(),k=inkLeft(),left=Math.min(p,k);if(left>=n)return n;
+  const ink=k<=p,what=ink?"d'encre":'de papier';
+  const btns=[['Annuler',0,1],[ink?'Cartouche et papier changés':'Papier rechargé',-1]];
+  if(left>0)btns.splice(1,0,[`Imprimer ${left}`,left,1]);
+  const v=await ask(`<p style="font-size:20px"><b>${left?`Il ne reste que ${left} impression${left>1?'s':''} ${what}`:(ink?'La cartouche d\'encre est vide':'Le bac à papier est vide')}</b></p>
+    <p style="margin-top:8px">${ink?`Remplacez la cartouche d'encre et rechargez le papier (${PAPER} feuilles)`:`Rechargez le bac de l'imprimante (${PAPER} feuilles)`}, puis touchez le bouton doré.</p>`,btns);
+  if(v===-1){ink?reloadAll():setPaper(PAPER);return Math.min(n,paperLeft(),inkLeft())}
+  return v||0;
+}
+function afterPrint(n){setPaper(paperLeft()-n);setInk(inkLeft()-n);if(paperLeft()===0||inkLeft()===0)setTimeout(emptyAlert,2800)}
+
 $('doPrint').onclick=async()=>{
-  const n=nb,rec=lastBlob.rec;
-  await printBlob(lastBlob,n);
+  const want=nb,rec=lastBlob.rec;
+  let n=want;
+  if(paperLeft()<want){n=await checkPaper(want);if(!n)return;if(n!==nb)preparePrint(lastBlob,n)}
+  printNow();afterPrint(n);
   if(rec&&rec.id){rec.printed=true;rec.copies=(rec.copies||0)+n;updPhoto(rec).catch(()=>{})}
   thanks(n>1?`Impression de ${n} exemplaires… merci !`:'Impression en cours… merci !');
 };
@@ -518,7 +562,7 @@ $('gear').addEventListener('pointerdown',()=>{lp=setTimeout(openGal,1500)});
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let urls=[];
 async function openGal(){
-  show('gal');
+  show('gal');paperLabel();
   urls.forEach(u=>URL.revokeObjectURL(u));urls=[];
   let list=[];try{list=await allPhotos()}catch(e){}
   list.sort((a,b)=>b.date-a.date);
@@ -527,7 +571,10 @@ async function openGal(){
   $('grid').innerHTML=list.map(p=>{const u=URL.createObjectURL(p.blob);urls.push(u);
     const d=new Date(p.date);
     return `<figure data-id="${p.id}"><img src="${u}" alt="">${p.printed?'<span class="p">imprimée</span>':''}<figcaption>${d.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})}${p.bw?' · N&amp;B':''}${p.text?' · '+esc(p.text):''}</figcaption></figure>`}).join('');
+  galList=list;refreshSel();
+  $('grid').querySelectorAll('figure').forEach(f=>{if(picked.has(+f.dataset.id))f.classList.add('pick')});
   $('grid').querySelectorAll('figure').forEach(f=>f.onclick=async()=>{
+    if(selMode){const id=+f.dataset.id;picked.has(id)?picked.delete(id):picked.add(id);f.classList.toggle('pick');refreshSel();return}
     const p=list.find(x=>x.id==f.dataset.id);
     const d=new Date(p.date),info=`${d.toLocaleDateString('fr-FR')} à ${d.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})}${p.copies?` · déjà imprimée ${p.copies} fois`:''}`;
     const vP=ask(`<img src="${f.querySelector('img').src}" alt=""><p class="hint" style="margin-top:8px">${info}</p>
@@ -536,15 +583,43 @@ async function openGal(){
         <span id="gNb" style="font-size:40px;font-weight:700;color:var(--gold2);min-width:50px;text-align:center">1</span>
         <button class="ghost" id="gPlus" style="width:52px;height:52px;min-height:0;padding:0;border-radius:50%;font-size:28px">+</button>
       </div>`,[['Fermer',0,1],['Partager / Enregistrer',2,1],['Réimprimer',1]]);
-    let gn=1;const upd=()=>{document.getElementById('gNb').textContent=gn;const r=[...document.querySelectorAll('#dlgBtns button')].pop();r.textContent=gn>1?`Réimprimer ${gn} exemplaires`:'Réimprimer'};
+    let gn=1;preparePrint(p.blob,1);const upd=()=>{preparePrint(p.blob,gn);document.getElementById('gNb').textContent=gn;const r=[...document.querySelectorAll('#dlgBtns button')].pop();r.textContent=gn>1?`Réimprimer ${gn} exemplaires`:'Réimprimer'};
     document.getElementById('gMinus').onclick=()=>{gn=Math.max(1,gn-1);upd()};
     document.getElementById('gPlus').onclick=()=>{gn=Math.min(10,gn+1);upd()};
     const v=await vP;
-    if(v===1){await printBlob(p.blob,gn);p.printed=true;p.copies=(p.copies||0)+gn;updPhoto(p).catch(()=>{});openGal()}
+    if(v===1){let n=gn;if(paperLeft()<gn){n=await checkPaper(gn);if(n&&n!==gn)preparePrint(p.blob,n)}
+      if(n){printNow();afterPrint(n);p.printed=true;p.copies=(p.copies||0)+n;updPhoto(p).catch(()=>{});openGal()}}
     if(v===2)shareFiles([p]);
   });
 }
-$('back').onclick=()=>show('home');
+$('back').onclick=()=>{setSel(false);show('home')};
+/* mode sélection : choisir les photos à exporter ou à supprimer */
+let selMode=false,picked=new Set(),galList=[];
+function setSel(on){selMode=on;if(!on){picked.clear();$('grid').querySelectorAll('.pick').forEach(f=>f.classList.remove('pick'))}
+  $('selBar').style.display=on?'flex':'none';$('selBtn').style.display=on?'none':'';refreshSel()}
+function refreshSel(){const n=picked.size;$('selN').textContent=n?`${n} sélectionnée${n>1?'s':''}`:'Touchez les photos';
+  $('selExp').disabled=$('selDel').disabled=!n;$('selAll').textContent=n&&n===galList.length?'Tout désélectionner':'Tout sélectionner'}
+$('selBtn').onclick=()=>setSel(true);
+function paperLabel(){$('paperBtn').textContent=`Papier ${paperLeft()}/${PAPER} · Encre ${inkLeft()}/${inkCap()}`}
+$('paperBtn').onclick=async()=>{
+  const cap=inkCap();
+  const vP=ask(`<p>Papier restant dans le bac : <b>${paperLeft()} / ${PAPER}</b></p><p style="margin-top:6px">Impressions restantes sur la cartouche : <b>${inkLeft()} / ${cap}</b></p>
+    <p class="hint" style="margin-top:14px">Kit utilisé :</p>
+    <div class="row" style="margin-top:6px"><button class="${cap===54?'':'ghost'}" id="kit54">RP-108 (54 par cartouche)</button><button class="${cap===36?'':'ghost'}" id="kit36">KP-108IN (36 par cartouche)</button></div>`,
+    [['Fermer',0,1],['Papier rechargé',1,1],['Nouvelle cartouche + papier',2]]);
+  const setKit=c=>{localStorage.setItem('pb_inkcap',String(c));if(inkLeft()>c)setInk(c);
+    document.getElementById('kit54').className=c===54?'':'ghost';document.getElementById('kit36').className=c===36?'':'ghost'};
+  document.getElementById('kit54').onclick=()=>setKit(54);document.getElementById('kit36').onclick=()=>setKit(36);
+  const v=await vP;if(v===1)setPaper(PAPER);if(v===2)reloadAll();paperLabel()};
+$('selEnd').onclick=()=>setSel(false);
+$('selAll').onclick=()=>{const all=picked.size!==galList.length;picked=new Set(all?galList.map(p=>p.id):[]);
+  $('grid').querySelectorAll('figure').forEach(f=>f.classList.toggle('pick',all));refreshSel()};
+$('selExp').onclick=async()=>{const l=galList.filter(p=>picked.has(p.id));if(!l.length)return;
+  await ask(`<p>${l.length} photo(s) à exporter.<br>Dans la feuille de partage, choisis <b>« Enregistrer les images »</b>.</p>`,[['OK',0]]);shareFiles(l)};
+$('selDel').onclick=async()=>{const n=picked.size;if(!n)return;
+  if(!await ask(`<p><b>Supprimer ${n} photo${n>1?'s':''} ?</b><br>Action définitive.</p>`,[['Annuler',false,1],['Supprimer',true]]))return;
+  try{await tx('readwrite',st=>{picked.forEach(id=>st.delete(id))})}catch(e){console.log(e)}
+  setSel(false);openGal();loadRecent()};
 
 async function shareFiles(list){
   const files=list.map(p=>new File([p.blob],`photobooth-${new Date(p.date).toISOString().replace(/[:.]/g,'-')}.jpg`,{type:'image/jpeg'}));
