@@ -112,7 +112,9 @@ dialog img{max-height:60vh;max-width:100%;border-radius:10px;display:block;margi
   #textScr{flex-direction:row;gap:4vw}
   #textScr .frame{height:min(calc(100dvh - 48px),130vw)}
   #textScr .panel{display:flex;flex-direction:column;align-items:center;gap:16px;width:min(440px,44vw)}
-  #textScr input{width:100%}
+  #textScr .inrow{display:flex;gap:10px;width:100%}
+  #textScr input{flex:1;width:auto;min-width:0}
+  #kbOk{padding:0 24px;min-height:0}
   #textScr .lbl{font-family:'Dancing Script',cursive;font-weight:700;font-size:26px;color:var(--gold2)}
   #decos{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;width:100%}
   #decos button{padding:0;min-height:0;background:none;border:0;box-shadow:none;color:var(--ink);font-weight:500;font-size:13px;display:flex;flex-direction:column;align-items:center;gap:4px}
@@ -124,7 +126,7 @@ dialog img{max-height:60vh;max-width:100%;border-radius:10px;display:block;margi
   <div class="frame"><img id="prev" alt="Aperçu"></div>
   <div class="panel">
     <h1>Un petit mot ?</h1>
-    <input type="text" id="txt" maxlength="40" placeholder="Ex. : Joyeux anniversaire !" autocomplete="off">
+    <div class="inrow"><input type="text" id="txt" maxlength="40" placeholder="Ex. : Joyeux anniversaire !" autocomplete="off" enterkeyhint="done"><button id="kbOk">OK</button></div>
     <p class="lbl">Choisis ta décoration</p>
     <div id="decos"></div>
     <div class="row">
@@ -262,6 +264,15 @@ function gold(g,w){
   g.strokeStyle=q;g.lineWidth=w;g.lineCap='round';g.lineJoin='round';
   g.shadowColor='rgba(0,0,0,.45)';g.shadowBlur=8;g.shadowOffsetY=2;
 }
+function goldBez(g,B){
+  const pts=[];
+  for(const [x0,y0,x1,y1,x2,y2,x3,y3,w0,w1] of B)for(let j=0;j<=40;j++){const t=j/40,u=1-t;
+    pts.push([u*u*u*x0+3*u*u*t*x1+3*u*t*t*x2+t*t*t*x3,u*u*u*y0+3*u*u*t*y1+3*u*t*t*y2+t*t*t*y3,w0+(w1-w0)*(t*t*(3-2*t))])}
+  const L=document.createElement('canvas');L.width=W;L.height=H;const q=L.getContext('2d');
+  q.setTransform(g.getTransform());gold(q,4);q.shadowColor='transparent';
+  for(let i=1;i<pts.length;i++){q.lineWidth=(pts[i-1][2]+pts[i][2])/2;q.beginPath();q.moveTo(pts[i-1][0],pts[i-1][1]);q.lineTo(pts[i][0],pts[i][1]);q.stroke()}
+  g.save();g.setTransform(1,0,0,1,0,0);g.shadowColor='rgba(0,0,0,.4)';g.shadowBlur=6;g.shadowOffsetY=2;g.drawImage(L,0,0);g.restore();
+}
 // coeur paramétrique : t=π → pointe du bas
 const heartPt=(t,s)=>[16*Math.sin(t)**3*s,-(13*Math.cos(t)-5*Math.cos(2*t)-2*Math.cos(3*t)-Math.cos(4*t))*s];
 function heartLoop(g,cx,cy,s,rot){
@@ -297,16 +308,54 @@ function sprig(g,pts,dir){
 }
 const DECOS={
   none:{label:'Aucune',tb:70,draw(){}},
-  coeurs:{label:'Cœurs enlacés',tb:370,tw:W-160,draw(g){
-    gold(g,7);g.beginPath();
-    const h1=[500,1580,7.6,-.12],h2=[700,1625,5.9,.2];
-    const t1=tip(...h1),t2=tip(...h2);
-    g.moveTo(-10,1420);g.bezierCurveTo(140,1640,320,1730,t1[0],t1[1]);
-    heartLoop(g,...h1);
-    g.bezierCurveTo(t1[0]+120,t1[1]+40,t2[0]-90,t2[1]+30,t2[0],t2[1]);
-    heartLoop(g,...h2);
-    g.bezierCurveTo(t2[0]+150,t2[1]+60,1060,1700,W+10,1400);
-    g.stroke();}},
+  coeurs:{label:'Cœurs enlacés',tb:400,tw:W-160,draw(g){
+    // tracé repris de ton modèle, en courbes de Bézier raccordées (lobes ronds), fin aux deux bouts
+    const k=.55,ox=600-1000*k,oy=1425-333*k,M=4.2;
+    const B=[ // x0,y0, c1, c2, x1,y1, épaisseur début, fin
+     [90,545, 300,780, 620,925, 820,920, .8,2.6],
+     [820,920, 980,915, 1225,700, 1222,523, 2.6,M],
+     [1222,523, 1222,418, 1140,333, 1035,333, M,M],          // grand lobe droit
+     [1035,333, 950,333, 895,400, 888,470, M,M],             // creux (angle vif)
+     [888,470, 860,442, 820,435, 765,435, M,M],              // petit lobe gauche
+     [765,435, 680,435, 610,505, 610,590, M,M],
+     [610,590, 610,700, 700,800, 830,870, M,M],
+     [830,870, 920,915, 1030,942, 1140,942, M,M],
+     [1140,942, 1300,942, 1508,850, 1508,690, M,M],          // remonte en petit cœur
+     [1508,690, 1508,618, 1450,558, 1378,558, M,M],
+     [1378,558, 1300,558, 1245,630, 1243,703, M,M],          // creux du petit cœur
+     [1243,703, 1250,600, 1200,512, 1120,512, M,M],
+     [1120,512, 1030,512, 985,590, 985,690, M,M],
+     [985,690, 985,830, 1130,965, 1300,970, M,2.6],
+     [1300,970, 1550,975, 1800,750, 1910,400, 2.6,.7]];
+    goldBez(g,B.map(([a,b,c,d,e,f,x,y,w0,w1])=>[ox+a*k,oy+b*k,ox+c*k,oy+d*k,ox+e*k,oy+f*k,ox+x*k,oy+y*k,w0,w1]));}},
+  deux:{label:'Deux cœurs',tb:70,draw(g){
+    // deux cœurs d'un seul trait (tracé repris de ton modèle), placé en haut à droite
+    const k=.37;g.translate(1160-1610*k,52-440*k);g.scale(k,k);
+    gold(g,6/k);g.beginPath();
+    g.moveTo(910,1108);
+    g.bezierCurveTo(700,1030,560,900,540,740);                 // grand cœur, côté gauche (bout ouvert en bas)
+    g.bezierCurveTo(525,590,650,515,770,515);
+    g.bezierCurveTo(850,515,920,560,955,598);                  // creux du grand cœur
+    g.bezierCurveTo(1010,500,1100,438,1200,440);
+    g.bezierCurveTo(1330,442,1420,540,1418,690);
+    g.bezierCurveTo(1415,850,1250,1020,1120,1160);             // descend jusqu'à la pointe commune
+    g.bezierCurveTo(1030,1060,935,930,935,820);                // petit cœur, côté gauche
+    g.bezierCurveTo(935,700,1020,628,1130,628);
+    g.bezierCurveTo(1240,628,1310,690,1322,775);               // creux du petit cœur
+    g.bezierCurveTo(1360,740,1410,718,1460,718);
+    g.bezierCurveTo(1550,718,1612,790,1607,880);
+    g.bezierCurveTo(1600,1030,1420,1180,1250,1235);
+    g.stroke();
+    // queue : un ruban qui s'affine progressivement (pas de raccord visible)
+    const segs=[[1250,1235,1150,1266,1000,1270,900,1255],[900,1255,700,1225,520,1150,430,1155],[430,1155,330,1160,250,1210,210,1270]];
+    const P=[];for(const [x0,y0,x1,y1,x2,y2,x3,y3] of segs)for(let i=P.length?1:0;i<=40;i++){const t=i/40,u=1-t;
+      P.push([u*u*u*x0+3*u*u*t*x1+3*u*t*t*x2+t*t*t*x3,u*u*u*y0+3*u*u*t*y1+3*u*t*t*y2+t*t*t*y3])}
+    const n=P.length,wid=i=>(6-3.6*Math.pow(i/(n-1),.8))/k/2,L=[],R=[];
+    for(let i=0;i<n;i++){const a=P[Math.max(i-1,0)],c=P[Math.min(i+1,n-1)],dx=c[0]-a[0],dy=c[1]-a[1],d=Math.hypot(dx,dy)||1,w=wid(i);
+      L.push([P[i][0]-dy/d*w,P[i][1]+dx/d*w]);R.push([P[i][0]+dy/d*w,P[i][1]-dx/d*w])}
+    g.fillStyle=g.strokeStyle;g.beginPath();g.moveTo(...L[0]);L.forEach(p=>g.lineTo(...p));
+    const e=P[n-1];g.arc(e[0],e[1],wid(n-1),0,7);R.reverse().forEach(p=>g.lineTo(...p));g.closePath();g.fill();
+    g.beginPath();g.arc(P[0][0],P[0][1],wid(0),0,7);g.fill();}},
   feuilles:{label:'Feuillage',tb:120,tw:W-200,draw(g){
     const e=edges(58,16,1);gold(g,5);wobblyRect(g,e,46);g.lineWidth=4;
     sprig(g,[760,880,1010].map(x=>[x,e.top(x)]),0);
@@ -390,7 +439,9 @@ async function finish(text){
 }
 $('okTxt').onclick=()=>{$('txt').blur();finish($('txt').value)};
 $('noTxt').onclick=()=>{$('txt').blur();finish('')};
-$('txt').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();$('okTxt').click()}});
+// « OK » (ou la touche Entrée) ferme simplement le clavier pour laisser choisir la décoration
+$('kbOk').onclick=()=>{$('txt').blur();window.scrollTo(0,0)};
+$('txt').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();$('kbOk').click()}});
 
 /* ---------- Impression ---------- */
 function printBlob(blob){
