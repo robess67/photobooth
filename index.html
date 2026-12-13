@@ -78,15 +78,33 @@ dialog img{max-height:60vh;max-width:100%;border-radius:10px;display:block;margi
   #shoot{width:82px;height:82px;border-width:4px}
   #shoot::after{width:60px;height:60px}
   #home .cap{font-size:22px;margin-top:-4px}
-  #recent{position:absolute;left:max(130px,calc((100vw - (100dvh - 160px)*2/3)/4));top:50%;transform:translate(-50%,-50%);display:none;flex-direction:column;align-items:center;gap:14px}
+  /* colonnes latérales : diaporama à gauche, accueil à droite */
+  .side{position:absolute;top:50%;transform:translate(-50%,-50%);width:calc((100vw - (100dvh - 160px)*2/3)/2 - 60px);max-width:340px;display:flex;flex-direction:column;align-items:center;gap:16px;text-align:center}
+  #recent{left:calc((100vw - (100dvh - 160px)*2/3)/4);display:none}
   #recent.on{display:flex}
-  #recent .rt{font-family:'Dancing Script',cursive;font-weight:700;font-size:24px;color:var(--gold2)}
-  #recent img{height:calc((100dvh - 240px)/2);aspect-ratio:2/3;object-fit:cover;border-radius:12px;border:3px solid #f6f1e7;box-shadow:0 10px 30px #000a;display:block}
-  #recent img:nth-of-type(1){transform:rotate(-3deg)}
-  #recent img:nth-of-type(2){transform:rotate(2deg)}
-  @media (max-width:900px),(orientation:portrait){#recent{display:none!important}}
+  #welcome{left:calc(100vw - (100vw - (100dvh - 160px)*2/3)/4)}
+  .side .rt{font-family:'Dancing Script',cursive;font-weight:700;font-size:26px;color:var(--gold2)}
+  #slide{position:relative;width:min(100%,270px);aspect-ratio:2/3;transform:rotate(-2.5deg);border-radius:12px;border:4px solid #f6f1e7;box-shadow:0 14px 40px #000b;overflow:hidden;background:#222}
+  #slide img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity 1.2s ease}
+  #slide img.vis{opacity:1}
+  #wTitle{font-family:'Dancing Script',cursive;font-weight:700;font-size:clamp(34px,4.2vw,54px);line-height:1.05;color:var(--gold2);text-wrap:balance}
+  #wSub{font-size:16px;opacity:.75;margin-top:-8px}
+  #wOrn{width:min(100%,220px);height:auto}
+  .steps{list-style:none;padding:0;margin:6px 0 0;display:flex;flex-direction:column;gap:14px;text-align:left;width:100%}
+  .steps li{display:flex;gap:12px;align-items:flex-start;font-size:16px;line-height:1.35}
+  .steps b{flex:none;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:linear-gradient(180deg,var(--gold2),var(--gold));color:#1a1408;font-size:17px}
+  @media (max-width:900px),(orientation:portrait){.side{display:none!important}}
   </style>
-  <aside id="recent" aria-label="Dernières photos"><p class="rt">Dernières photos</p><div id="recentList" style="display:flex;flex-direction:column;gap:16px"></div></aside>
+  <aside id="recent" class="side" aria-label="Diaporama de la soirée"><p class="rt">Souvenirs de la soirée</p><div id="slide"><img alt=""><img alt=""></div></aside>
+  <aside id="welcome" class="side" aria-label="Accueil">
+    <canvas id="wOrn" width="540" height="360"></canvas>
+    <h2 id="wTitle">Bienvenue</h2><p id="wSub"></p>
+    <ol class="steps">
+      <li><b>1</b><span>Touchez le bouton doré et souriez&nbsp;: 3,&nbsp;2,&nbsp;1…&nbsp;clic&nbsp;!</span></li>
+      <li><b>2</b><span>Choisissez couleur ou noir &amp; blanc, un petit mot et une décoration.</span></li>
+      <li><b>3</b><span>Imprimez votre souvenir, ou gardez-le simplement&nbsp;: il est sauvegardé.</span></li>
+    </ol>
+  </aside>
   <div class="frame"><video id="video" autoplay playsinline muted></video><div id="count"></div></div>
   <button id="shoot" aria-label="Prendre la photo"></button>
   <p class="cap">Touchez pour la photo</p>
@@ -173,7 +191,8 @@ dialog img{max-height:60vh;max-width:100%;border-radius:10px;display:block;margi
     <button class="ghost" id="back">← Retour au photobooth</button>
     <button id="exportAll">Exporter vers Photos</button>
     <button class="ghost" id="flip">Changer de caméra</button>
-    <button class="ghost" id="eventBtn">Texte de l'événement</button>
+    <button class="ghost" id="titleBtn">Titre d'accueil</button>
+    <button class="ghost" id="eventBtn">Texte sur les photos</button>
     <button class="ghost" id="fontBtn">Police</button>
     <button class="ghost" id="wipe">Tout effacer</button>
   </div>
@@ -240,8 +259,9 @@ $('shoot').onclick=async()=>{
   shot=c;
   bwShot=toBW(shot);
   await fontsReady;
-  $('chC').src=draw('',false).toDataURL('image/jpeg',.8);
-  $('chB').src=draw('',true).toDataURL('image/jpeg',.8);
+  deco='none'; // nouvelle photo : aucune décoration tant que l'invité n'en choisit pas
+  $('chC').src=draw('',false,'none').toDataURL('image/jpeg',.8);
+  $('chB').src=draw('',true,'none').toDataURL('image/jpeg',.8);
   show('choiceScr');
   $('shoot').style.visibility='';document.querySelector('.cap').style.visibility='';busy=false;
 };
@@ -561,17 +581,39 @@ $('fontBtn').onclick=async()=>{
 };
 
 /* ---------- Démarrage ---------- */
-/* deux dernières photos à gauche de l'écran d'accueil */
-let recentUrls=[];
+/* diaporama (gauche) : toutes les photos choisies, en fondu, la plus récente d'abord */
+let slides=[],si=0,slideUrl=[null,null],layer=0,slideTimer=null;
 async function loadRecent(){
   let list=[];try{list=await allPhotos()}catch(e){}
-  list=list.filter(p=>p.chosen!==false);list.sort((a,b)=>b.date-a.date);
-  recentUrls.forEach(u=>URL.revokeObjectURL(u));
-  recentUrls=list.slice(0,2).map(p=>URL.createObjectURL(p.blob));
-  $('recentList').innerHTML=recentUrls.map(u=>`<img src="${u}" alt="">`).join('');
-  $('recent').classList.toggle('on',recentUrls.length>0);
+  slides=list.filter(p=>p.chosen!==false).sort((a,b)=>b.date-a.date).slice(0,80);
+  $('recent').classList.toggle('on',slides.length>0);
+  si=0;nextSlide();
+  clearInterval(slideTimer);if(slides.length>1)slideTimer=setInterval(nextSlide,3000);
 }
+function nextSlide(){
+  if(!slides.length)return;
+  const imgs=$('slide').querySelectorAll('img'),nl=1-layer,p=slides[si%slides.length];si++;
+  if(slideUrl[nl])URL.revokeObjectURL(slideUrl[nl]);
+  slideUrl[nl]=URL.createObjectURL(p.blob);
+  imgs[nl].onload=()=>{imgs[nl].classList.add('vis');imgs[layer].classList.remove('vis');layer=nl};
+  imgs[nl].src=slideUrl[nl];
+}
+/* accueil (droite) : titre + sous-titre réglables dans la galerie, petit motif doré */
+function renderWelcome(){
+  $('wTitle').textContent=localStorage.getItem('pb_title')||'Bienvenue';
+  $('wSub').textContent=localStorage.getItem('pb_sub')||'';
+  const c=$('wOrn'),g=c.getContext('2d');g.clearRect(0,0,c.width,c.height);
+  // reprend le motif « Deux cœurs » (coin haut droit de la photo) et le centre
+  g.save();g.translate(-640,-30);DECOS.deux.draw(g);g.restore();
+}
+$('titleBtn').onclick=async()=>{
+  const ok=await ask(`<p>Titre affiché à droite de l'écran d'accueil (pas sur les photos)</p>
+    <input type="text" id="tIn" maxlength="40" placeholder="Ex. : Aline &amp; Robert" value="${esc(localStorage.getItem('pb_title')||'')}" style="margin-top:12px">
+    <input type="text" id="sIn" maxlength="50" placeholder="Sous-titre, ex. : 12 juin 2027" value="${esc(localStorage.getItem('pb_sub')||'')}" style="margin-top:10px;font-size:18px">`,[['Annuler',false,1],['Enregistrer',true]]);
+  if(ok){localStorage.setItem('pb_title',document.getElementById('tIn').value.trim());localStorage.setItem('pb_sub',document.getElementById('sIn').value.trim());renderWelcome()}
+};
 loadRecent();
+fontsReady.then(renderWelcome);
 startCam();
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&(!stream||!stream.active))startCam()});
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
