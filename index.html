@@ -222,6 +222,7 @@ dialog img{max-height:60vh;max-width:100%;border-radius:10px;display:block;margi
     <button class="ghost" id="fontBtn">Police</button>
     <button class="ghost" id="wipe">Tout effacer</button>
     <button class="ghost" id="grimMgr">Grimaces</button>
+    <button class="ghost" id="pmBtn">Impression</button>
     <button class="ghost" id="paperBtn">Papier</button>
     <input type="file" id="grimFile" accept="image/*" multiple hidden>
     <button id="selBtn">Sélectionner</button>
@@ -402,6 +403,12 @@ async function showGrimMgr(){
   const v=await vP;if(v===1)$('grimFile').click();
 }
 $('grimMgr').onclick=showGrimMgr;
+$('pmBtn').onclick=async()=>{const m=printMode();
+  const v=await ask(`<p><b>Mode d'impression</b></p>
+   <p style="margin-top:8px"><b>Photo (recommandé)</b> : la photo est envoyée seule, sans marges ni texte. Il faut toucher «&nbsp;Imprimer&nbsp;» dans la feuille de partage.</p>
+   <p style="margin-top:8px"><b>Page</b> : fenêtre d'impression directe, mais Safari peut ajouter des marges et l'adresse du site.</p>
+   <p class="hint" style="margin-top:8px">Actuel : ${m==='photo'?'Photo':'Page'}</p>`,[['Fermer',0,1],['Page','page',m!=='page'],['Photo','photo',m!=='photo']]);
+  if(v)localStorage.setItem('pb_printmode',v)};
 
 /* ---------- Polices ---------- */
 const FONTS={
@@ -608,11 +615,21 @@ $('txt').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();$
 // Les pages sont préparées À L'AVANCE, puis window.print() est appelé directement dans le toucher :
 // Safari n'affiche ainsi plus « L'impression automatique n'est pas autorisée ».
 let prepBlob=null,prepUrl=null;
+// Impression : on envoie la PHOTO elle-même (feuille de partage iOS → « Imprimer »), pas la page web.
+// Safari ajoute sinon des marges blanches avec l'adresse du site, la date et « Page 1 sur 1 ».
+let prepFiles=[];
+const printMode=()=>localStorage.getItem('pb_printmode')||'photo';
 function preparePrint(blob,n=1){
   if(blob!==prepBlob){if(prepUrl)URL.revokeObjectURL(prepUrl);prepUrl=URL.createObjectURL(blob);prepBlob=blob}
   $('printArea').innerHTML=Array.from({length:n},()=>`<div class="pg"><img src="${prepUrl}" alt=""></div>`).join('');
+  prepFiles=Array.from({length:n},(_,i)=>new File([blob],`photobooth-${i+1}.jpg`,{type:'image/jpeg'}));
 }
-function printNow(){try{window.print()}catch(e){console.log(e)}}
+function printNow(){
+  try{
+    if(printMode()==='photo'&&navigator.canShare&&navigator.canShare({files:prepFiles})){navigator.share({files:prepFiles}).catch(()=>{});return}
+    window.print();
+  }catch(e){console.log(e);try{window.print()}catch(_){}}
+}
 function thanks(msg){$('thanksMsg').textContent=msg;show('thanks');setTimeout(()=>show('home'),2500)}
 let nb=1;const MAXC=10;
 function setNb(v){nb=Math.max(1,Math.min(MAXC,v));preparePrint(lastBlob,nb);$('nb').textContent=nb;$('minus').disabled=nb<=1;$('plus').disabled=nb>=MAXC;
