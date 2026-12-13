@@ -1,6 +1,6 @@
 // Met l'app en cache pour qu'elle fonctionne sans Internet
 // (par ex. quand l'iPad est connecté au Wi-Fi direct de l'imprimante).
-const CACHE = 'photobooth-v6';
+const CACHE = 'photobooth-v7';
 const FILES = ['./', './index.html', './manifest.json'];
 
 self.addEventListener('install', e => {

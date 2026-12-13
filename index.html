@@ -240,6 +240,7 @@ dialog img{max-height:60vh;max-width:100%;border-radius:10px;display:block;margi
   #grid figure.pick::after{content:'✓';position:absolute;top:6px;right:6px;width:30px;height:30px;border-radius:50%;background:var(--gold2);color:#1a1408;font-weight:800;display:grid;place-items:center}
   </style>
   <p class="hint" id="count2"></p>
+  <p class="hint" id="ver" style="opacity:.6;font-size:13px"></p>
   <div id="grid"></div>
 </section>
 
@@ -418,6 +419,7 @@ $('timerBtn').onclick=async()=>{
   if(v===1)rows.forEach(([k])=>localStorage.setItem('pb_t_'+k,String(cur[k])));
   if(v===2)rows.forEach(([k])=>localStorage.removeItem('pb_t_'+k));
 };
+const APP_VERSION='v7 · 13/12/2026';
 /* marge de sécurité (mm) : le SELPHY imprime un peu au-delà des pointillés */
 const marge=()=>{const v=parseInt(localStorage.getItem('pb_marge'),10);return isNaN(v)?4:Math.min(10,Math.max(0,v))};
 const safeScale=()=>1-2*marge()*(H/148)/H;
@@ -724,7 +726,7 @@ $('gear').addEventListener('pointerdown',()=>{lp=setTimeout(openGal,1500)});
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let urls=[];
 async function openGal(){
-  show('gal');paperLabel();
+  show('gal');paperLabel();$('ver').textContent='Version '+APP_VERSION;
   urls.forEach(u=>URL.revokeObjectURL(u));urls=[];
   let list=[];try{list=await allPhotos()}catch(e){}
   list.sort((a,b)=>b.date-a.date);
