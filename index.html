@@ -29,6 +29,7 @@ button.ghost{background:transparent;color:var(--ink);border-color:#f6f1e755;box-
 .cap{font-family:'Dancing Script',cursive;font-weight:700;font-size:30px;color:var(--gold2);margin-top:-8px}
 h1{font-family:'Dancing Script',cursive;font-weight:700;color:var(--gold2)}
 button:active{transform:scale(.97)}
+button:disabled{opacity:.3}
 h1{font-size:clamp(32px,5vw,56px);line-height:1.05;text-align:center}
 .row{display:flex;gap:16px;flex-wrap:wrap;justify-content:center}
 .frame{position:relative;height:min(72vh,120vw);aspect-ratio:2/3;border-radius:18px;overflow:hidden;background:#000;box-shadow:0 20px 60px #0009}
@@ -50,7 +51,7 @@ input[type=text]{font:inherit;font-size:24px;width:min(560px,90vw);padding:16px 
 #grid .p{position:absolute;top:6px;left:6px;background:var(--acc);font-size:12px;padding:2px 8px;border-radius:99px}
 .bar{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;width:100%;max-width:1100px}
 .bar button{padding:12px 20px;min-height:48px;font-size:16px}
-dialog{border:0;border-radius:20px;background:#222;color:#fff;padding:24px;max-width:90vw}
+dialog{margin:auto;border:0;border-radius:20px;background:#222;color:#fff;padding:24px;max-width:90vw}
 dialog::backdrop{background:#000b}
 dialog .row{margin-top:20px}
 dialog img{max-height:60vh;max-width:100%;border-radius:10px;display:block;margin:auto}
@@ -142,16 +143,22 @@ dialog img{max-height:60vh;max-width:100%;border-radius:10px;display:block;margi
 <section class="screen" id="askScr">
   <div class="frame"><img id="final" alt="Photo finale"></div>
   <style>
-  #askScr .qty{display:flex;gap:12px;justify-content:center;flex-wrap:wrap}
-  #askScr .qty button{width:78px;height:78px;min-height:0;padding:0;border-radius:50%;font-size:30px;line-height:1}
-  #askScr .qty button small{display:block;font-size:11px;font-weight:600;margin-top:2px}
+  #askScr .qty{display:flex;gap:22px;align-items:center;justify-content:center}
+  #askScr .qty button{width:64px;height:64px;min-height:0;padding:0;border-radius:50%;font-size:34px;line-height:1}
+  #nb{font-size:56px;font-weight:700;color:var(--gold2);min-width:70px;text-align:center;font-variant-numeric:tabular-nums}
+  #askScr .row button{min-width:200px}
   </style>
   <h1>Imprimer cette photo ?</h1>
   <p class="cap" style="margin-top:-10px">Combien d'exemplaires ?</p>
   <div class="qty">
-    <button data-n="1">1</button><button data-n="2">2</button><button data-n="3">3</button><button data-n="4">4</button>
+    <button class="ghost" id="minus" aria-label="Moins">−</button>
+    <span id="nb">1</span>
+    <button class="ghost" id="plus" aria-label="Plus">+</button>
   </div>
-  <button class="ghost" id="noPrint">Non merci, pas d'impression</button>
+  <div class="row">
+    <button class="ghost" id="noPrint">Non merci</button>
+    <button id="doPrint">Imprimer</button>
+  </div>
   <p class="hint">La photo est gardée dans tous les cas.</p>
 </section>
 
@@ -442,6 +449,7 @@ async function finish(text){
   loadRecent();
   lastBlob.rec=rec;
   $('final').src=URL.createObjectURL(lastBlob);
+  setNb(1);
   show('askScr');
 }
 $('okTxt').onclick=()=>{$('txt').blur();finish($('txt').value)};
@@ -461,12 +469,16 @@ function printBlob(blob,n=1){
   });
 }
 function thanks(msg){$('thanksMsg').textContent=msg;show('thanks');setTimeout(()=>show('home'),2500)}
-document.querySelectorAll('#askScr .qty button').forEach(btn=>btn.onclick=async()=>{
-  const n=+btn.dataset.n,rec=lastBlob.rec;
+let nb=1;const MAXC=10;
+function setNb(v){nb=Math.max(1,Math.min(MAXC,v));$('nb').textContent=nb;$('minus').disabled=nb<=1;$('plus').disabled=nb>=MAXC;
+  $('doPrint').textContent=nb>1?`Imprimer ${nb} exemplaires`:'Imprimer'}
+$('minus').onclick=()=>setNb(nb-1);$('plus').onclick=()=>setNb(nb+1);
+$('doPrint').onclick=async()=>{
+  const n=nb,rec=lastBlob.rec;
   await printBlob(lastBlob,n);
   if(rec&&rec.id){rec.printed=true;rec.copies=(rec.copies||0)+n;updPhoto(rec).catch(()=>{})}
   thanks(n>1?`Impression de ${n} exemplaires… merci !`:'Impression en cours… merci !');
-});
+};
 $('noPrint').onclick=()=>thanks('Photo gardée, merci !');
 
 /* ---------- Dialogue maison ---------- */
@@ -496,8 +508,18 @@ async function openGal(){
     return `<figure data-id="${p.id}"><img src="${u}" alt="">${p.printed?'<span class="p">imprimée</span>':''}<figcaption>${d.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})}${p.bw?' · N&amp;B':''}${p.text?' · '+esc(p.text):''}</figcaption></figure>`}).join('');
   $('grid').querySelectorAll('figure').forEach(f=>f.onclick=async()=>{
     const p=list.find(x=>x.id==f.dataset.id);
-    const v=await ask(`<img src="${f.querySelector('img').src}" alt="">`,[['Fermer',0,1],['Partager / Enregistrer',2,1],['Réimprimer',1]]);
-    if(v===1){await printBlob(p.blob);p.printed=true;updPhoto(p).catch(()=>{})}
+    const d=new Date(p.date),info=`${d.toLocaleDateString('fr-FR')} à ${d.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})}${p.copies?` · déjà imprimée ${p.copies} fois`:''}`;
+    const vP=ask(`<img src="${f.querySelector('img').src}" alt=""><p class="hint" style="margin-top:8px">${info}</p>
+      <div class="qty" style="display:flex;gap:16px;align-items:center;justify-content:center;margin-top:14px">
+        <button class="ghost" id="gMinus" style="width:52px;height:52px;min-height:0;padding:0;border-radius:50%;font-size:28px">−</button>
+        <span id="gNb" style="font-size:40px;font-weight:700;color:var(--gold2);min-width:50px;text-align:center">1</span>
+        <button class="ghost" id="gPlus" style="width:52px;height:52px;min-height:0;padding:0;border-radius:50%;font-size:28px">+</button>
+      </div>`,[['Fermer',0,1],['Partager / Enregistrer',2,1],['Réimprimer',1]]);
+    let gn=1;const upd=()=>{document.getElementById('gNb').textContent=gn;const r=[...document.querySelectorAll('#dlgBtns button')].pop();r.textContent=gn>1?`Réimprimer ${gn} exemplaires`:'Réimprimer'};
+    document.getElementById('gMinus').onclick=()=>{gn=Math.max(1,gn-1);upd()};
+    document.getElementById('gPlus').onclick=()=>{gn=Math.min(10,gn+1);upd()};
+    const v=await vP;
+    if(v===1){await printBlob(p.blob,gn);p.printed=true;p.copies=(p.copies||0)+gn;updPhoto(p).catch(()=>{});openGal()}
     if(v===2)shareFiles([p]);
   });
 }
