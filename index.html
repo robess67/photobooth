@@ -750,14 +750,28 @@ $('selBtn').onclick=()=>setSel(true);
 function paperLabel(){$('paperBtn').textContent=`Papier ${paperLeft()}/${PAPER} · Encre ${inkLeft()}/${inkCap()}`}
 $('paperBtn').onclick=async()=>{
   const cap=inkCap();
-  const vP=ask(`<p>Papier restant dans le bac : <b>${paperLeft()} / ${PAPER}</b></p><p style="margin-top:6px">Impressions restantes sur la cartouche : <b>${inkLeft()} / ${cap}</b></p>
+  const sb='class="ghost" style="width:52px;height:52px;min-height:0;padding:0;border-radius:50%;font-size:28px"';
+  const step=(id,label,max)=>`<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:10px">
+      <span>${label}</span><span style="display:flex;align-items:center;gap:14px">
+      <button ${sb} data-k="${id}" data-d="-1">−</button>
+      <b id="${id}V" style="font-size:30px;color:var(--gold2);width:120px;text-align:center"></b>
+      <button ${sb} data-k="${id}" data-d="1">+</button></span></div>`;
+  const vP=ask(`${step('pp','Papier restant dans le bac')}${step('ik','Impressions restantes sur la cartouche')}
+    <p class="hint" style="margin-top:6px">Touchez − / + pour corriger à la main.</p>
     <p class="hint" style="margin-top:14px">Kit utilisé :</p>
     <div class="row" style="margin-top:6px"><button class="${cap===54?'':'ghost'}" id="kit54">RP-108 (54 par cartouche)</button><button class="${cap===36?'':'ghost'}" id="kit36">KP-108IN (36 par cartouche)</button></div>`,
     [['Fermer',0,1],['Papier rechargé',1,1],['Nouvelle cartouche + papier',2]]);
+  const ref=()=>{document.getElementById('ppV').textContent=`${paperLeft()} / ${PAPER}`;document.getElementById('ikV').textContent=`${inkLeft()} / ${inkCap()}`;paperLabel()};
+  let hold;const bump=b=>{const d=+b.dataset.d;
+    if(b.dataset.k==='pp')setPaper(Math.min(PAPER,paperLeft()+d));else setInk(Math.min(inkCap(),inkLeft()+d));ref()};
+  document.querySelectorAll('#dlgBody [data-k]').forEach(b=>{b.onclick=()=>bump(b);
+    b.addEventListener('pointerdown',()=>{hold=setTimeout(function r(){bump(b);hold=setTimeout(r,90)},500)});
+    ['pointerup','pointerleave','pointercancel'].forEach(e=>b.addEventListener(e,()=>clearTimeout(hold)))});
   const setKit=c=>{localStorage.setItem('pb_inkcap',String(c));if(inkLeft()>c)setInk(c);
-    document.getElementById('kit54').className=c===54?'':'ghost';document.getElementById('kit36').className=c===36?'':'ghost'};
+    document.getElementById('kit54').className=c===54?'':'ghost';document.getElementById('kit36').className=c===36?'':'ghost';ref()};
   document.getElementById('kit54').onclick=()=>setKit(54);document.getElementById('kit36').onclick=()=>setKit(36);
-  const v=await vP;if(v===1)setPaper(PAPER);if(v===2)reloadAll();paperLabel()};
+  ref();
+  const v=await vP;clearTimeout(hold);if(v===1)setPaper(PAPER);if(v===2)reloadAll();paperLabel()};
 $('selEnd').onclick=()=>setSel(false);
 $('selAll').onclick=()=>{const all=picked.size!==galList.length;picked=new Set(all?galList.map(p=>p.id):[]);
   $('grid').querySelectorAll('figure').forEach(f=>f.classList.toggle('pick',all));refreshSel()};
