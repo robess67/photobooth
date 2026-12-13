@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Photobooth">
+<link rel="manifest" href="manifest.json">
+<title>Photobooth</title>
+<style>
+:root{--bg:#111;--ink:#fff;--acc:#ff5a3c;--soft:#ffffff22}
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;background:var(--bg);color:var(--ink);font:18px/1.4 -apple-system,system-ui,"Helvetica Neue",sans-serif;overflow:hidden;-webkit-user-select:none;user-select:none}
+.screen{position:fixed;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;gap:24px;padding:max(24px,env(safe-area-inset-top)) 24px max(24px,env(safe-area-inset-bottom))}
+.screen.on{display:flex}
+button{font:inherit;font-weight:700;border:0;border-radius:999px;padding:20px 40px;min-height:64px;color:#fff;background:var(--acc);cursor:pointer}
+button.ghost{background:var(--soft)}
+button:active{transform:scale(.97)}
+h1{font-size:clamp(32px,5vw,56px);line-height:1.05;text-align:center}
+.row{display:flex;gap:16px;flex-wrap:wrap;justify-content:center}
+.frame{position:relative;height:min(72vh,120vw);aspect-ratio:2/3;border-radius:18px;overflow:hidden;background:#000;box-shadow:0 20px 60px #0009}
+.frame video,.frame img{width:100%;height:100%;object-fit:cover;display:block}
+#video{transform:scaleX(-1)}
+#count{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:min(40vh,60vw);font-weight:800;text-shadow:0 6px 30px #000a;pointer-events:none}
+#flash{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none;transition:opacity .5s}
+#flash.go{opacity:1;transition:none}
+#gear{position:fixed;top:max(10px,env(safe-area-inset-top));right:10px;width:48px;height:48px;padding:0;min-height:0;background:transparent;opacity:.25;font-size:26px}
+input[type=text]{font:inherit;font-size:24px;width:min(560px,90vw);padding:16px 20px;border-radius:16px;border:2px solid #fff4;background:#fff1;color:#fff;text-align:center;-webkit-user-select:text;user-select:text}
+.hint{opacity:.7;font-size:16px;text-align:center}
+#err{max-width:560px;text-align:center}
+/* galerie */
+#gal{justify-content:flex-start;overflow:auto}
+#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:12px;width:100%;max-width:1100px}
+#grid figure{position:relative}
+#grid img{width:100%;aspect-ratio:2/3;object-fit:cover;border-radius:10px;display:block}
+#grid figcaption{font-size:13px;opacity:.7;margin-top:4px}
+#grid .p{position:absolute;top:6px;left:6px;background:var(--acc);font-size:12px;padding:2px 8px;border-radius:99px}
+.bar{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;width:100%;max-width:1100px}
+.bar button{padding:12px 20px;min-height:48px;font-size:16px}
+dialog{border:0;border-radius:20px;background:#222;color:#fff;padding:24px;max-width:90vw}
+dialog::backdrop{background:#000b}
+dialog .row{margin-top:20px}
+dialog img{max-height:60vh;max-width:100%;border-radius:10px;display:block;margin:auto}
+#printArea{display:none}
+@media print{
+  @page{size:100mm 148mm;margin:0}
+  html,body{background:#fff;height:auto;overflow:visible}
+  body>*:not(#printArea){display:none!important}
+  #printArea{display:block;width:100vw;height:100vh}
+  #printArea img{width:100%;height:100%;object-fit:cover;display:block}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+
+<!-- Accueil -->
+<section class="screen on" id="home">
+  <div class="frame"><video id="video" autoplay playsinline muted></video><div id="count"></div></div>
+  <button id="shoot">📸 Prendre la photo</button>
+  <p id="err" class="hint"></p>
+</section>
+
+<!-- Texte -->
+<section class="screen" id="textScr">
+  <div class="frame"><img id="prev" alt="Aperçu"></div>
+  <h1>Ajouter un petit mot ?</h1>
+  <input type="text" id="txt" maxlength="40" placeholder="Ex. : Joyeux anniversaire !" autocomplete="off">
+  <div class="row">
+    <button class="ghost" id="retake">↺ Recommencer</button>
+    <button class="ghost" id="noTxt">Sans texte</button>
+    <button id="okTxt">Valider</button>
+  </div>
+</section>
+
+<!-- Impression ? -->
+<section class="screen" id="askScr">
+  <div class="frame"><img id="final" alt="Photo finale"></div>
+  <h1>Imprimer cette photo ?</h1>
+  <div class="row">
+    <button class="ghost" id="noPrint">Non merci</button>
+    <button id="yesPrint">🖨️ Oui, imprimer</button>
+  </div>
+  <p class="hint">La photo est gardée dans tous les cas.</p>
+</section>
+
+<!-- Merci -->
+<section class="screen" id="thanks"><h1 id="thanksMsg">Merci !</h1></section>
+
+<!-- Galerie (appui long sur ⚙︎) -->
+<section class="screen" id="gal">
+  <h1>Galerie</h1>
+  <div class="bar">
+    <button class="ghost" id="back">← Retour au photobooth</button>
+    <button id="exportAll">Exporter vers Photos</button>
+    <button class="ghost" id="flip">Changer de caméra</button>
+    <button class="ghost" id="eventBtn">Texte de l'événement</button>
+    <button class="ghost" id="wipe">Tout effacer</button>
+  </div>
+  <p class="hint" id="count2"></p>
+  <div id="grid"></div>
+</section>
+
+<button id="gear" aria-label="Galerie (appui long)">⚙︎</button>
+<div id="flash"></div>
+<div id="printArea"><img id="printImg" alt=""></div>
+
+<dialog id="dlg"><div id="dlgBody"></div><div class="row" id="dlgBtns"></div></dialog>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const W=1200,H=1800; // 2:3 = carte postale 10x15
+let stream=null,facing=localStorage.getItem('pb_facing')||'user',shot=null,lastBlob=null,busy=false;
+
+/* ---------- Stockage IndexedDB ---------- */
+let db;
+const dbReady=new Promise((res,rej)=>{
+  const r=indexedDB.open('photobooth',1);
+  r.onupgradeneeded=()=>r.result.createObjectStore('photos',{keyPath:'id',autoIncrement:true});
+  r.onsuccess=()=>{db=r.result;res()};r.onerror=()=>rej(r.error);
+});
+if(navigator.storage&&navigator.storage.persist)navigator.storage.persist();
+const tx=(mode,fn)=>dbReady.then(()=>new Promise((res,rej)=>{const t=db.transaction('photos',mode);const s=t.objectStore('photos');const out=fn(s);t.oncomplete=()=>res(out&&out.result);t.onerror=()=>rej(t.error)}));
+const savePhoto=o=>tx('readwrite',s=>s.add(o));
+const updPhoto=o=>tx('readwrite',s=>s.put(o));
+const allPhotos=()=>tx('readonly',s=>s.getAll());
+const clearPhotos=()=>tx('readwrite',s=>s.clear());
+
+/* ---------- Écrans ---------- */
+function show(id){document.querySelectorAll('.screen').forEach(s=>s.classList.toggle('on',s.id===id))}
+
+/* ---------- Caméra ---------- */
+async function startCam(){
+  if(stream)stream.getTracks().forEach(t=>t.stop());
+  $('err').textContent='';
+  try{
+    stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:facing,width:{ideal:3840},height:{ideal:2160}}});
+    $('video').srcObject=stream;
+    $('video').style.transform=facing==='user'?'scaleX(-1)':'none';
+  }catch(e){
+    $('err').textContent="Caméra inaccessible : autorise la caméra pour ce site (Réglages → Safari → Appareil photo) et ouvre la page en https.";
+  }
+}
+
+/* ---------- Prise de vue ---------- */
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+$('shoot').onclick=async()=>{
+  if(busy||!stream)return;busy=true;$('shoot').style.visibility='hidden';
+  for(const n of [3,2,1]){$('count').textContent=n;await sleep(1000)}
+  $('count').textContent='';
+  $('flash').classList.add('go');
+  const v=$('video'),vw=v.videoWidth,vh=v.videoHeight;
+  // recadrage centré au ratio 2:3
+  let sw=vw,sh=vw*1.5;if(sh>vh){sh=vh;sw=vh/1.5}
+  const c=document.createElement('canvas');c.width=W;c.height=H;const g=c.getContext('2d');
+  if(facing==='user'){g.translate(W,0);g.scale(-1,1)} // même sens que l'aperçu (effet miroir)
+  g.drawImage(v,(vw-sw)/2,(vh-sh)/2,sw,sh,0,0,W,H);
+  shot=c;
+  requestAnimationFrame(()=>$('flash').classList.remove('go'));
+  $('prev').src=c.toDataURL('image/jpeg',.8);
+  $('txt').value='';
+  show('textScr');
+  $('shoot').style.visibility='';busy=false;
+};
+$('retake').onclick=()=>show('home');
+
+/* ---------- Composition avec texte ---------- */
+function compose(text){
+  const c=document.createElement('canvas');c.width=W;c.height=H;const g=c.getContext('2d');
+  g.drawImage(shot,0,0);
+  const ev=(localStorage.getItem('pb_event')||'').trim();
+  const lines=[text.trim(),ev].filter(Boolean);
+  if(lines.length){
+    const band=text.trim()&&ev?330:230;
+    const grd=g.createLinearGradient(0,H-band-120,0,H);
+    grd.addColorStop(0,'rgba(0,0,0,0)');grd.addColorStop(1,'rgba(0,0,0,.75)');
+    g.fillStyle=grd;g.fillRect(0,H-band-120,W,band+120);
+    g.fillStyle='#fff';g.textAlign='center';g.textBaseline='alphabetic';
+    g.shadowColor='rgba(0,0,0,.6)';g.shadowBlur=12;
+    let y=H-70;
+    if(ev){g.font='600 52px -apple-system,system-ui,sans-serif';g.fillText(ev,W/2,y,W-120);y-=90}
+    if(text.trim()){
+      let size=110;g.font=`800 ${size}px -apple-system,system-ui,sans-serif`;
+      while(g.measureText(text.trim()).width>W-100&&size>50){size-=4;g.font=`800 ${size}px -apple-system,system-ui,sans-serif`}
+      g.fillText(text.trim(),W/2,y,W-100);
+    }
+  }
+  return new Promise(r=>c.toBlob(b=>r(b),'image/jpeg',.92));
+}
+async function finish(text){
+  lastBlob=await compose(text);
+  const rec={date:Date.now(),text:text.trim(),printed:false,blob:lastBlob};
+  try{rec.id=await savePhoto(rec)}catch(e){console.log(e)}
+  lastBlob.rec=rec;
+  $('final').src=URL.createObjectURL(lastBlob);
+  show('askScr');
+}
+$('okTxt').onclick=()=>{$('txt').blur();finish($('txt').value)};
+$('noTxt').onclick=()=>{$('txt').blur();finish('')};
+$('txt').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();$('okTxt').click()}});
+
+/* ---------- Impression ---------- */
+function printBlob(blob){
+  return new Promise(res=>{
+    const img=$('printImg');
+    img.onload=()=>{setTimeout(()=>{window.print();res()},150)};
+    img.src=URL.createObjectURL(blob);
+  });
+}
+function thanks(msg){$('thanksMsg').textContent=msg;show('thanks');setTimeout(()=>show('home'),2500)}
+$('yesPrint').onclick=async()=>{
+  const rec=lastBlob.rec;
+  await printBlob(lastBlob);
+  if(rec&&rec.id){rec.printed=true;updPhoto(rec).catch(()=>{})}
+  thanks('Impression en cours… merci !');
+};
+$('noPrint').onclick=()=>thanks('Photo gardée, merci !');
+
+/* ---------- Dialogue maison ---------- */
+function ask(html,btns){
+  return new Promise(res=>{
+    $('dlgBody').innerHTML=html;$('dlgBtns').innerHTML='';
+    btns.forEach(([label,val,ghost])=>{const b=document.createElement('button');b.textContent=label;if(ghost)b.className='ghost';b.onclick=()=>{$('dlg').close();res(val)};$('dlgBtns').append(b)});
+    $('dlg').showModal();
+  });
+}
+
+/* ---------- Galerie (appui long 1,5 s sur ⚙︎) ---------- */
+let lp;
+$('gear').addEventListener('pointerdown',()=>{lp=setTimeout(openGal,1500)});
+['pointerup','pointerleave','pointercancel'].forEach(ev=>$('gear').addEventListener(ev,()=>clearTimeout(lp)));
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let urls=[];
+async function openGal(){
+  show('gal');
+  urls.forEach(u=>URL.revokeObjectURL(u));urls=[];
+  let list=[];try{list=await allPhotos()}catch(e){}
+  list.sort((a,b)=>b.date-a.date);
+  const np=list.filter(p=>p.printed).length;
+  $('count2').textContent=`${list.length} photo${list.length>1?'s':''} · ${np} imprimée${np>1?'s':''}`;
+  $('grid').innerHTML=list.map(p=>{const u=URL.createObjectURL(p.blob);urls.push(u);
+    const d=new Date(p.date);
+    return `<figure data-id="${p.id}"><img src="${u}" alt="">${p.printed?'<span class="p">imprimée</span>':''}<figcaption>${d.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})}${p.text?' · '+esc(p.text):''}</figcaption></figure>`}).join('');
+  $('grid').querySelectorAll('figure').forEach(f=>f.onclick=async()=>{
+    const p=list.find(x=>x.id==f.dataset.id);
+    const v=await ask(`<img src="${f.querySelector('img').src}" alt="">`,[['Fermer',0,1],['Partager / Enregistrer',2,1],['Réimprimer',1]]);
+    if(v===1){await printBlob(p.blob);p.printed=true;updPhoto(p).catch(()=>{})}
+    if(v===2)shareFiles([p]);
+  });
+}
+$('back').onclick=()=>show('home');
+
+async function shareFiles(list){
+  const files=list.map(p=>new File([p.blob],`photobooth-${new Date(p.date).toISOString().replace(/[:.]/g,'-')}.jpg`,{type:'image/jpeg'}));
+  try{
+    // par lots de 20 pour ménager la feuille de partage d'iOS
+    for(let i=0;i<files.length;i+=20){
+      const part=files.slice(i,i+20);
+      if(i>0&&!await ask(`<p>Lot suivant : photos ${i+1} à ${i+part.length} sur ${files.length}</p>`,[['Arrêter',false,1],['Continuer',true]]))return;
+      await navigator.share({files:part});
+    }
+  }catch(e){
+    if(e.name==='AbortError')return;
+    // secours : téléchargement
+    files.forEach(f=>{const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;a.click()});
+  }
+}
+$('exportAll').onclick=async()=>{const l=await allPhotos();if(!l.length)return ask('<p>Aucune photo pour l’instant.</p>',[['OK',0]]);
+  await ask(`<p>${l.length} photo(s) à exporter.<br>Dans la feuille de partage, choisis <b>« Enregistrer les images »</b>.</p>`,[['OK',0]]);shareFiles(l)};
+$('wipe').onclick=async()=>{if(await ask('<p><b>Effacer toutes les photos ?</b><br>Pense à les exporter avant. Action définitive.</p>',[['Annuler',false,1],['Tout effacer',true]])){await clearPhotos();openGal()}};
+$('flip').onclick=()=>{facing=facing==='user'?'environment':'user';localStorage.setItem('pb_facing',facing);startCam();ask(`<p>Caméra ${facing==='user'?'avant':'arrière'} sélectionnée.</p>`,[['OK',0]])};
+$('eventBtn').onclick=async()=>{
+  const cur=localStorage.getItem('pb_event')||'';
+  const ok=await ask(`<p>Texte ajouté en bas de chaque photo (ex. « Mariage de Julie &amp; Marc – 12/06/2027 »). Laisse vide pour aucun.</p><input type="text" id="evIn" maxlength="50" value="${esc(cur)}" style="margin-top:12px">`,[['Annuler',false,1],['Enregistrer',true]]);
+  if(ok)localStorage.setItem('pb_event',document.getElementById('evIn').value);
+};
+
+/* ---------- Démarrage ---------- */
+startCam();
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&(!stream||!stream.active))startCam()});
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+}
+</script>
+</body>
+</html>
