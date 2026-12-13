@@ -69,7 +69,8 @@ dialog img{max-height:60vh;max-width:100%;border-radius:10px;display:block;margi
 <!-- Accueil -->
 <section class="screen on" id="home">
   <style>
-  #home{gap:6px;padding-top:max(10px,env(safe-area-inset-top));padding-bottom:max(6px,env(safe-area-inset-bottom))}
+  #home{gap:6px;justify-content:flex-end;overflow:hidden;padding-top:max(10px,env(safe-area-inset-top));padding-bottom:max(8px,env(safe-area-inset-bottom))}
+  #err:empty{display:none}
   #home .frame{height:var(--fh,calc(100dvh - 124px));flex:none}
   /* déclencheur : appareil photo doré, le compte à rebours s'affiche dans l'objectif */
   #shoot{flex:none;width:104px;height:78px;min-height:0;padding:0;border:0;border-radius:0;background:none;box-shadow:none;filter:drop-shadow(0 6px 18px #000a) drop-shadow(0 0 14px #d8b56a55);animation:breathe 2.6s ease-in-out infinite}
@@ -705,14 +706,16 @@ $('titleBtn').onclick=async()=>{
 };
 /* mise en page de l'accueil calculée sur la vraie hauteur de l'écran (plus fiable que 100dvh sur iPad) */
 window.layoutHome=layoutHome;function layoutHome(){
-  const h=$('home'),cs=getComputedStyle(h),pad=parseFloat(cs.paddingTop)+parseFloat(cs.paddingBottom),gap=parseFloat(cs.rowGap)||6;
-  // hauteur fixe réservée à l'appareil photo doré (78 px) + marges
-  const below=78+gap*2+10;
-  // hauteur réelle de l'écran d'accueil (position fixe plein écran) : plus fiable que innerHeight sur iPad
-  const vh=h.clientHeight;if(!vh)return;
-  let fh=vh-pad-below;fh=Math.min(fh,window.innerWidth*1.35);
-  document.documentElement.style.setProperty('--fh',Math.floor(fh)+'px');
-  document.documentElement.style.setProperty('--fw',Math.floor(fh*2/3)+'px');
+  // L'appareil photo est collé en bas (justify-content:flex-end) ; on mesure l'espace réellement libre
+  // au-dessus de l'aperçu une fois affiché, et on agrandit (ou réduit) l'aperçu d'autant. Auto-correctif sur iPad.
+  const h=$('home'),f=document.querySelector('#home .frame');if(!h.clientHeight)return;
+  const root=document.documentElement,pt=parseFloat(getComputedStyle(h).paddingTop)||0;
+  for(let k=0;k<3;k++){
+    const free=f.getBoundingClientRect().top-h.getBoundingClientRect().top-pt;
+    let fh=Math.min(f.getBoundingClientRect().height+free,window.innerWidth*1.35);
+    if(Math.abs(free)<1)break;
+    root.style.setProperty('--fh',Math.floor(fh)+'px');root.style.setProperty('--fw',Math.floor(fh*2/3)+'px');
+  }
 }
 addEventListener('resize',layoutHome);addEventListener('orientationchange',()=>setTimeout(layoutHome,300));
 layoutHome();setTimeout(layoutHome,500);
